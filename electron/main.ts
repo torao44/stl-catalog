@@ -1,0 +1,220 @@
+import { app, BrowserWindow, ipcMain, dialog } from 'electron'
+import { createRequire } from 'node:module'
+import { fileURLToPath } from 'node:url'
+import path from 'node:path'
+import fs from 'node:fs'
+import crypto from 'node:crypto'
+
+const require = createRequire(import.meta.url)
+const __dirname = path.dirname(fileURLToPath(import.meta.url))
+
+process.env.APP_ROOT = path.join(__dirname, '..')
+
+export const VITE_DEV_SERVER_URL = process.env['VITE_DEV_SERVER_URL']
+export const MAIN_DIST = path.join(process.env.APP_ROOT, 'dist-electron')
+export const RENDERER_DIST = path.join(process.env.APP_ROOT, 'dist')
+process.env.VITE_PUBLIC = VITE_DEV_SERVER_URL ? path.join(process.env.APP_ROOT, 'public') : RENDERER_DIST
+
+let win: BrowserWindow | null
+
+function createWindow() {
+  win = new BrowserWindow({
+    title: 'STL Catalog',
+    icon: path.join(process.env.VITE_PUBLIC, 'icon.png'),
+    width: 1200,
+    height: 800,
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.mjs'),
+    },
+  })
+
+  win.webContents.on('did-finish-load', () => {
+    win?.webContents.send('main-process-message', (new Date).toLocaleString())
+  })
+
+  if (VITE_DEV_SERVER_URL) {
+    win.loadURL(VITE_DEV_SERVER_URL)
+  } else {
+    win.loadFile(path.join(RENDERER_DIST, 'index.html'))
+  }
+}
+
+// --- ここから追加: RAR/ZIP/フォルダ関連のIPC処理 ---
+
+function isStlFile(name: string) {
+  return name.toLowerCase().endsWith('.stl')
+}
+
+function toPosix(p: string) {
+  return p.split(path.sep).join('/')
+}
+
+// フォルダを再帰的に探索してSTLファイルを集める(ルートからの相対パス+サイズも記録)
+function scanFolderForStl(rootPath: string): { name: string; path: string; size: number }[] {
+  const results: { name: string; path: string; size: number }[] = []
+  function walk(dir: string) {
+    const entries = fs.readdirSync(dir, { withFileTypes: true })
+    for (const entry of entries) {
+      const fullPath = path.join(dir, entry.name)
+      if (entry.isDirectory()) {
+        walk(fullPath)
+      } else if (entry.isFile() && isStlFile(entry.name)) {
+        const rel = toPosix(path.relative(rootPath, fullPath))
+        const stat = fs.statSync(fullPath)
+        results.push({ name: rel, path: fullPath, size: stat.size })
+      }
+    }
+  }
+  walk(rootPath)
+  return results
+}
+
+// ファイル選択(RAR/ZIP/STL)
+ipcMain.handle('select-source-file', async () => {
+  const result = await dialog.showOpenDialog({
+    properties: ['openFile'],
+    filters: [{ name: 'STLソース', extensions: ['rar', 'zip', 'stl'] }],
+  })
+  if (result.canceled || result.filePaths.length === 0) {
+    return null
+  }
+  return result.filePaths[0]
+})
+
+// フォルダ選択
+ipcMain.handle('select-source-folder', async () => {
+  const result = await dialog.showOpenDialog({
+    properties: ['openDirectory'],
+  })
+  if (result.canceled || result.filePaths.length === 0) {
+    return null
+  }
+  return result.filePaths[0]
+})
+
+// RAR・ZIP・フォルダ・単体STL、どれが来ても中のSTL一覧を返す(相対パス+サイズ付き)
+ipcMain.handle('process-source', async (_event, sourcePath: string) => {
+  const stat = fs.statSync(sourcePath)
+
+  if (stat.isDirectory()) {
+    return scanFolderForStl(sourcePath)
+  }
+
+  const ext = path.extname(sourcePath).toLowerCase()
+
+  if (ext === '.stl') {
+    return [{ name: path.basename(sourcePath), path: sourcePath, size: stat.size }]
+  }
+
+  if (ext === '.rar') {
+    const { createExtractorFromFile } = require('node-unrar-js')
+    const targetPath = path.join(app.getPath('temp'), 'stl-viewer-extract', Date.now().toString())
+    fs.mkdirSync(targetPath, { recursive: true })
+    const extractor = await createExtractorFromFile({ filepath: sourcePath, targetPath })
+    const extracted = extractor.extract()
+    const stlFiles: { name: string; path: string; size: number }[] = []
+    for (const file of extracted.files) {
+      const fileName = file.fileHeader.name
+      if (isStlFile(fileName)) {
+        const fullPath = path.join(targetPath, fileName)
+        if (fs.existsSync(fullPath)) {
+          const fstat = fs.statSync(fullPath)
+          stlFiles.push({ name: toPosix(fileName), path: fullPath, size: fstat.size })
+        }
+      }
+    }
+    return stlFiles
+  }
+
+  if (ext === '.zip') {
+    const AdmZip = require('adm-zip')
+    const targetPath = path.join(app.getPath('temp'), 'stl-viewer-extract', Date.now().toString())
+    fs.mkdirSync(targetPath, { recursive: true })
+    const zip = new AdmZip(sourcePath)
+    zip.extractAllTo(targetPath, true)
+    return scanFolderForStl(targetPath)
+  }
+
+  return []
+})
+
+// 保存先フォルダを選ぶダイアログ
+ipcMain.handle('select-save-folder', async () => {
+  const result = await dialog.showOpenDialog({
+    properties: ['openDirectory', 'createDirectory'],
+  })
+  if (result.canceled || result.filePaths.length === 0) {
+    return null
+  }
+  return result.filePaths[0]
+})
+
+// 選択されたファイルを指定フォルダへコピー(保存名はベース名のみ使用)
+ipcMain.handle(
+  'copy-files',
+  async (_event, payload: { files: { path: string; name: string }[]; destFolder: string }) => {
+    const { files, destFolder } = payload
+    for (const file of files) {
+      const dest = path.join(destFolder, path.basename(file.name))
+      fs.copyFileSync(file.path, dest)
+    }
+    return true
+  }
+)
+
+// 指定パスのファイルをバイナリとして読み込む
+ipcMain.handle('read-file', async (_event, filePath: string) => {
+  const buffer = fs.readFileSync(filePath)
+  return buffer
+})
+
+// --- サムネイルの永続キャッシュ(ディスク保存) ---
+function getThumbCacheDir() {
+  const dir = path.join(app.getPath('userData'), 'thumbnail-cache')
+  fs.mkdirSync(dir, { recursive: true })
+  return dir
+}
+
+function keyToFileName(key: string) {
+  return crypto.createHash('md5').update(key).digest('hex') + '.png'
+}
+
+ipcMain.handle('thumb-cache-get', async (_event, key: string) => {
+  const filePath = path.join(getThumbCacheDir(), keyToFileName(key))
+  if (!fs.existsSync(filePath)) return null
+  const buffer = fs.readFileSync(filePath)
+  return `data:image/png;base64,${buffer.toString('base64')}`
+})
+
+ipcMain.handle('thumb-cache-set', async (_event, key: string, dataUrl: string) => {
+  const filePath = path.join(getThumbCacheDir(), keyToFileName(key))
+  const base64 = dataUrl.replace(/^data:image\/png;base64,/, '')
+  fs.writeFileSync(filePath, Buffer.from(base64, 'base64'))
+  return true
+})
+
+ipcMain.handle('thumb-cache-clear', async () => {
+  const dir = getThumbCacheDir()
+  const files = fs.readdirSync(dir)
+  for (const f of files) {
+    fs.unlinkSync(path.join(dir, f))
+  }
+  return true
+})
+
+// --- 追加ここまで ---
+
+app.on('window-all-closed', () => {
+  if (process.platform !== 'darwin') {
+    app.quit()
+    win = null
+  }
+})
+
+app.on('activate', () => {
+  if (BrowserWindow.getAllWindows().length === 0) {
+    createWindow()
+  }
+})
+
+app.whenReady().then(createWindow)

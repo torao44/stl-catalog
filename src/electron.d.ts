@@ -1,0 +1,17 @@
+export {}
+
+declare global {
+  interface Window {
+    stlViewerAPI: {
+      selectSourceFile: () => Promise<string | null>
+      selectSourceFolder: () => Promise<string | null>
+      processSource: (sourcePath: string) => Promise<{ name: string; path: string; size: number }[]>
+      readFile: (filePath: string) => Promise<ArrayBuffer>
+      selectSaveFolder: () => Promise<string | null>
+      copyFiles: (files: { path: string; name: string }[], destFolder: string) => Promise<boolean>
+      getCachedThumbnail: (key: string) => Promise<string | null>
+      setCachedThumbnail: (key: string, dataUrl: string) => Promise<boolean>
+      clearThumbnailCache: () => Promise<boolean>
+    }
+  }
+}
