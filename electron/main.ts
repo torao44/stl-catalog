@@ -41,27 +41,48 @@ function createWindow() {
 
 // --- ここから追加: RAR/ZIP/フォルダ関連のIPC処理 ---
 
-function isStlFile(name: string) {
-  return name.toLowerCase().endsWith('.stl')
+const MODEL_EXTENSIONS = ['.stl', '.obj', '.ply', '.3mf', '.glb']
+
+function isModelFile(name: string) {
+  const lower = name.toLowerCase()
+  return MODEL_EXTENSIONS.some((ext) => lower.endsWith(ext))
 }
 
 function toPosix(p: string) {
   return p.split(path.sep).join('/')
 }
 
-// フォルダを再帰的に探索してSTLファイルを集める(ルートからの相対パス+サイズも記録)
-function scanFolderForStl(rootPath: string): { name: string; path: string; size: number }[] {
-  const results: { name: string; path: string; size: number }[] = []
+// アーカイブ展開用の一時フォルダ管理(前回分は次回展開時とアプリ起動時に掃除する)
+let lastExtractDir: string | null = null
+
+function getExtractBaseDir() {
+  return path.join(app.getPath('temp'), 'stl-viewer-extract')
+}
+
+function prepareExtractDir(): string {
+  if (lastExtractDir) {
+    fs.rmSync(lastExtractDir, { recursive: true, force: true })
+    lastExtractDir = null
+  }
+  const targetPath = path.join(getExtractBaseDir(), Date.now().toString())
+  fs.mkdirSync(targetPath, { recursive: true })
+  lastExtractDir = targetPath
+  return targetPath
+}
+
+// フォルダを再帰的に探索してモデルファイルを集める(ルートからの相対パス+サイズ+更新時刻も記録)
+function scanFolderForStl(rootPath: string): { name: string; path: string; size: number; mtime: number }[] {
+  const results: { name: string; path: string; size: number; mtime: number }[] = []
   function walk(dir: string) {
     const entries = fs.readdirSync(dir, { withFileTypes: true })
     for (const entry of entries) {
       const fullPath = path.join(dir, entry.name)
       if (entry.isDirectory()) {
         walk(fullPath)
-      } else if (entry.isFile() && isStlFile(entry.name)) {
+      } else if (entry.isFile() && isModelFile(entry.name)) {
         const rel = toPosix(path.relative(rootPath, fullPath))
         const stat = fs.statSync(fullPath)
-        results.push({ name: rel, path: fullPath, size: stat.size })
+        results.push({ name: rel, path: fullPath, size: stat.size, mtime: stat.mtimeMs })
       }
     }
   }
@@ -73,7 +94,7 @@ function scanFolderForStl(rootPath: string): { name: string; path: string; size:
 ipcMain.handle('select-source-file', async () => {
   const result = await dialog.showOpenDialog({
     properties: ['openFile'],
-    filters: [{ name: 'STLソース', extensions: ['rar', 'zip', 'stl'] }],
+    filters: [{ name: 'STLソース', extensions: ['rar', 'zip', 'stl', 'obj', 'ply', '3mf', 'glb'] }],
   })
   if (result.canceled || result.filePaths.length === 0) {
     return null
@@ -102,24 +123,23 @@ ipcMain.handle('process-source', async (_event, sourcePath: string) => {
 
   const ext = path.extname(sourcePath).toLowerCase()
 
-  if (ext === '.stl') {
-    return [{ name: path.basename(sourcePath), path: sourcePath, size: stat.size }]
+  if (isModelFile(sourcePath)) {
+    return [{ name: path.basename(sourcePath), path: sourcePath, size: stat.size, mtime: stat.mtimeMs }]
   }
 
   if (ext === '.rar') {
     const { createExtractorFromFile } = require('node-unrar-js')
-    const targetPath = path.join(app.getPath('temp'), 'stl-viewer-extract', Date.now().toString())
-    fs.mkdirSync(targetPath, { recursive: true })
+    const targetPath = prepareExtractDir()
     const extractor = await createExtractorFromFile({ filepath: sourcePath, targetPath })
     const extracted = extractor.extract()
-    const stlFiles: { name: string; path: string; size: number }[] = []
+    const stlFiles: { name: string; path: string; size: number; mtime: number }[] = []
     for (const file of extracted.files) {
       const fileName = file.fileHeader.name
-      if (isStlFile(fileName)) {
+      if (isModelFile(fileName)) {
         const fullPath = path.join(targetPath, fileName)
         if (fs.existsSync(fullPath)) {
           const fstat = fs.statSync(fullPath)
-          stlFiles.push({ name: toPosix(fileName), path: fullPath, size: fstat.size })
+          stlFiles.push({ name: toPosix(fileName), path: fullPath, size: fstat.size, mtime: fstat.mtimeMs })
         }
       }
     }
@@ -128,8 +148,7 @@ ipcMain.handle('process-source', async (_event, sourcePath: string) => {
 
   if (ext === '.zip') {
     const AdmZip = require('adm-zip')
-    const targetPath = path.join(app.getPath('temp'), 'stl-viewer-extract', Date.now().toString())
-    fs.mkdirSync(targetPath, { recursive: true })
+    const targetPath = prepareExtractDir()
     const zip = new AdmZip(sourcePath)
     zip.extractAllTo(targetPath, true)
     return scanFolderForStl(targetPath)
@@ -149,13 +168,14 @@ ipcMain.handle('select-save-folder', async () => {
   return result.filePaths[0]
 })
 
-// 選択されたファイルを指定フォルダへコピー(保存名はベース名のみ使用)
+// 選択されたファイルを指定フォルダへコピー(相対パスを保ちフォルダ構造ごと再現する)
 ipcMain.handle(
   'copy-files',
   async (_event, payload: { files: { path: string; name: string }[]; destFolder: string }) => {
     const { files, destFolder } = payload
     for (const file of files) {
-      const dest = path.join(destFolder, path.basename(file.name))
+      const dest = path.join(destFolder, file.name)
+      fs.mkdirSync(path.dirname(dest), { recursive: true })
       fs.copyFileSync(file.path, dest)
     }
     return true
@@ -217,4 +237,8 @@ app.on('activate', () => {
   }
 })
 
-app.whenReady().then(createWindow)
+app.whenReady().then(() => {
+  // 前回までのアーカイブ展開一時フォルダを掃除
+  fs.rmSync(getExtractBaseDir(), { recursive: true, force: true })
+  createWindow()
+})

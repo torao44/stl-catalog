@@ -1,4 +1,4 @@
-import { ipcRenderer, contextBridge } from 'electron'
+import { ipcRenderer, contextBridge, webUtils } from 'electron'
 
 // --------- Expose some API to the Renderer process ---------
 contextBridge.exposeInMainWorld('ipcRenderer', {
@@ -24,8 +24,11 @@ contextBridge.exposeInMainWorld('ipcRenderer', {
 contextBridge.exposeInMainWorld('stlViewerAPI', {
   selectSourceFile: (): Promise<string | null> => ipcRenderer.invoke('select-source-file'),
   selectSourceFolder: (): Promise<string | null> => ipcRenderer.invoke('select-source-folder'),
-  processSource: (sourcePath: string): Promise<{ name: string; path: string; size: number }[]> =>
+  processSource: (
+    sourcePath: string
+  ): Promise<{ name: string; path: string; size: number; mtime: number }[]> =>
     ipcRenderer.invoke('process-source', sourcePath),
+  getPathForFile: (file: File): string => webUtils.getPathForFile(file),
   readFile: (filePath: string): Promise<Buffer> => ipcRenderer.invoke('read-file', filePath),
   selectSaveFolder: (): Promise<string | null> => ipcRenderer.invoke('select-save-folder'),
   copyFiles: (files: { path: string; name: string }[], destFolder: string): Promise<boolean> =>

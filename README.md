@@ -1,30 +1,34 @@
-# React + TypeScript + Vite
+# STL Catalog
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+3Dモデルファイルをサムネイル付きで一覧表示し、探して、選んで、保存するためのデスクトップアプリです(Electron + React + three.js)。
 
-Currently, two official plugins are available:
+## 概要
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react/README.md) uses [Babel](https://babeljs.io/) for Fast Refresh
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react-swc) uses [SWC](https://swc.rs/) for Fast Refresh
+フォルダやアーカイブを指定すると、中の3Dモデルを自動でレンダリングしたサムネイルで一覧表示します。モデルをクリックすると拡大表示で3Dをぐりぐり回して確認でき、必要なファイルだけを選んで別フォルダへコピー保存できます。
 
-## Expanding the ESLint configuration
+## 対応形式
 
-If you are developing a production application, we recommend updating the configuration to enable type aware lint rules:
+- 3Dモデル: STL / OBJ / PLY / 3MF / GLB
+- アーカイブ: RAR / ZIP(中のモデルファイルを自動で展開して読み込みます)
+- フォルダ: 再帰的に走査してモデルファイルを集めます
 
-- Configure the top-level `parserOptions` property like this:
+ファイル/フォルダの選択ダイアログのほか、ウィンドウへのドラッグ&ドロップ(複数ファイル・フォルダ対応)でも読み込めます。
 
-```js
-export default {
-  // other rules...
-  parserOptions: {
-    ecmaVersion: 'latest',
-    sourceType: 'module',
-    project: ['./tsconfig.json', './tsconfig.node.json'],
-    tsconfigRootDir: __dirname,
-  },
-}
+## 主な機能
+
+- サムネイル一覧表示(3/4ビューでモデルが大きく写るよう自動フィット、ディスクキャッシュ付き。ファイルの差し替えは更新時刻で検知して再生成)
+- 拡大表示(ライブ3D、オービット操作、モデルの色変更)
+- ファイル名検索、名前/サイズ/フォルダ階層でのソート
+- グリッドサイズ切替(小/大)、ワイヤーフレーム表示、背景色の変更
+- 複数選択して別フォルダへ保存(元のフォルダ構造を保ってコピー)
+- 各モデルの実寸(mm)とファイルサイズを表示
+
+※ GLBはファイル内の単位のまま読み込むため、実寸表示がmmと一致しない場合があります。
+
+## 開発・ビルド
+
+```bash
+npm install     # 依存関係のインストール
+npm run dev     # 開発モードで起動
+npm run build   # 型チェック + ビルド + アプリのパッケージング(electron-builder)
 ```
-
-- Replace `plugin:@typescript-eslint/recommended` to `plugin:@typescript-eslint/recommended-type-checked` or `plugin:@typescript-eslint/strict-type-checked`
-- Optionally add `plugin:@typescript-eslint/stylistic-type-checked`
-- Install [eslint-plugin-react](https://github.com/jsx-eslint/eslint-plugin-react) and add `plugin:react/recommended` & `plugin:react/jsx-runtime` to the `extends` list

@@ -3,12 +3,18 @@ import { Canvas, useThree } from '@react-three/fiber'
 import { OrbitControls, Bounds, useBounds, Environment } from '@react-three/drei'
 import * as THREE from 'three'
 import { STLLoader } from 'three/examples/jsm/loaders/STLLoader.js'
+import { PLYLoader } from 'three/examples/jsm/loaders/PLYLoader.js'
+import { OBJLoader } from 'three/examples/jsm/loaders/OBJLoader.js'
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
+import { ThreeMFLoader } from 'three/examples/jsm/loaders/3MFLoader.js'
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import './App.css'
 
 interface StlFile {
   name: string // フォルダ階層を含む相対パス(例: "test/Body.stl")
   path: string // 実ファイルの絶対パス
   size: number // バイト数
+  mtime: number // 更新時刻(ms)。サムネイルキャッシュの鮮度判定に使う
 }
 
 type GridSize = 'small' | 'large'
@@ -50,21 +56,65 @@ function getSourceBaseName(sourcePath: string) {
   return parts[parts.length - 1] || sourcePath
 }
 
-// ===== STLジオメトリ & 実寸のキャッシュ =====
+// ===== モデルジオメトリ & 実寸のキャッシュ =====
 const geometryCache = new Map<string, Promise<THREE.BufferGeometry>>()
 const dimensionsCache = new Map<string, { x: number; y: number; z: number }>()
 
-function loadStlGeometry(filePath: string): Promise<THREE.BufferGeometry> {
+// Group(OBJ/GLB/3MF)を単一のBufferGeometryへ統合する
+function groupToGeometry(group: THREE.Object3D): THREE.BufferGeometry {
+  group.updateMatrixWorld(true)
+  const parts: THREE.BufferGeometry[] = []
+  group.traverse((obj) => {
+    if (obj instanceof THREE.Mesh) {
+      let geo = obj.geometry.clone().applyMatrix4(obj.matrixWorld)
+      if (geo.getIndex()) geo = geo.toNonIndexed()
+      if (!geo.getAttribute('normal')) geo.computeVertexNormals()
+      // position+normal以外の属性(uv/color等)はマージ条件を揃えるため除去
+      for (const name of Object.keys(geo.attributes)) {
+        if (name !== 'position' && name !== 'normal') geo.deleteAttribute(name)
+      }
+      geo.clearGroups()
+      parts.push(geo)
+    }
+  })
+  if (parts.length === 0) throw new Error('メッシュが見つかりませんでした')
+  if (parts.length === 1) return parts[0]
+  const merged = mergeGeometries(parts, false)
+  if (!merged) throw new Error('ジオメトリの統合に失敗しました')
+  return merged
+}
+
+function loadModelGeometry(filePath: string): Promise<THREE.BufferGeometry> {
   if (geometryCache.has(filePath)) {
     return geometryCache.get(filePath)!
   }
   const promise = (async () => {
     const raw = await window.stlViewerAPI.readFile(filePath)
     const uint8 = raw instanceof Uint8Array ? raw : new Uint8Array(raw)
-    const arrayBuffer = uint8.buffer.slice(uint8.byteOffset, uint8.byteOffset + uint8.byteLength)
-    const loader = new STLLoader()
-    const geo = loader.parse(arrayBuffer)
-    geo.computeVertexNormals()
+    const arrayBuffer = uint8.buffer.slice(
+      uint8.byteOffset,
+      uint8.byteOffset + uint8.byteLength
+    ) as ArrayBuffer
+    const ext = filePath.slice(filePath.lastIndexOf('.')).toLowerCase()
+    let geo: THREE.BufferGeometry
+    if (ext === '.stl') {
+      geo = new STLLoader().parse(arrayBuffer)
+    } else if (ext === '.ply') {
+      geo = new PLYLoader().parse(arrayBuffer)
+    } else if (ext === '.obj') {
+      const text = new TextDecoder().decode(arrayBuffer)
+      geo = groupToGeometry(new OBJLoader().parse(text))
+    } else if (ext === '.glb') {
+      const gltf = await new GLTFLoader().parseAsync(arrayBuffer, '')
+      geo = groupToGeometry(gltf.scene)
+    } else if (ext === '.3mf') {
+      geo = groupToGeometry(new ThreeMFLoader().parse(arrayBuffer))
+    } else {
+      throw new Error(`未対応の拡張子です: ${ext}`)
+    }
+    if (!geo.getAttribute('normal')) {
+      geo.computeVertexNormals()
+    }
     geo.computeBoundingBox()
     if (geo.boundingBox) {
       const size = new THREE.Vector3()
@@ -75,7 +125,25 @@ function loadStlGeometry(filePath: string): Promise<THREE.BufferGeometry> {
     return geo
   })()
   geometryCache.set(filePath, promise)
+  // キャッシュ上限(100件)を超えたら古いものから破棄する
+  while (geometryCache.size > 100) {
+    const oldestKey = geometryCache.keys().next().value as string
+    geometryCache
+      .get(oldestKey)
+      ?.then((g) => g.dispose())
+      .catch(() => {})
+    geometryCache.delete(oldestKey)
+    dimensionsCache.delete(oldestKey)
+  }
   return promise
+}
+
+function clearGeometryCaches() {
+  for (const p of geometryCache.values()) {
+    p.then((g) => g.dispose()).catch(() => {})
+  }
+  geometryCache.clear()
+  dimensionsCache.clear()
 }
 
 // ===== サムネイルキャッシュ & 購読管理(パス+色+背景+ワイヤーフレームをキーにする) =====
@@ -86,11 +154,12 @@ interface QueueItem {
   wireframe: boolean
 }
 
-function cacheKey(path: string, color: string, bg: string, wireframe: boolean) {
-  return `${path}::${color}::${bg}::${wireframe ? 'wire' : 'solid'}`
+function cacheKey(file: StlFile, color: string, bg: string, wireframe: boolean) {
+  return `${file.path}::${file.size}::${file.mtime}::${color}::${bg}::${wireframe ? 'wire' : 'solid'}`
 }
 
 const thumbnailCache = new Map<string, string>()
+const failedThumbnailKeys = new Set<string>()
 const thumbnailSubscribers = new Map<string, Set<() => void>>()
 const queuedKeys = new Set<string>()
 let currentQueue: QueueItem[] = []
@@ -110,8 +179,8 @@ function notify(key: string) {
 }
 
 async function requestThumbnail(file: StlFile, color: string, bg: string, wireframe: boolean) {
-  const key = cacheKey(file.path, color, bg, wireframe)
-  if (thumbnailCache.has(key) || queuedKeys.has(key)) return
+  const key = cacheKey(file, color, bg, wireframe)
+  if (thumbnailCache.has(key) || queuedKeys.has(key) || failedThumbnailKeys.has(key)) return
   queuedKeys.add(key)
 
   // まずディスク上の永続キャッシュを確認
@@ -159,11 +228,13 @@ function useInView(rootMargin = '400px') {
 function FittedModel({
   filePath,
   onReady,
+  onError,
   color = '#4a90d9',
   wireframe = false,
 }: {
   filePath: string
   onReady?: () => void
+  onError?: () => void
   color?: string
   wireframe?: boolean
 }) {
@@ -176,13 +247,16 @@ function FittedModel({
     let cancelled = false
     readyCalled.current = false
     setGeometry(null)
-    loadStlGeometry(filePath)
+    loadModelGeometry(filePath)
       .then((geo) => {
         if (!cancelled) setGeometry(geo)
       })
       .catch((e) => {
-        console.error('STL読み込み失敗:', filePath, e)
-        if (!cancelled) setFailed(true)
+        console.error('モデル読み込み失敗:', filePath, e)
+        if (!cancelled) {
+          setFailed(true)
+          onError?.()
+        }
       })
     return () => {
       cancelled = true
@@ -202,6 +276,101 @@ function FittedModel({
     })
     return () => cancelAnimationFrame(id)
   }, [geometry, bounds, onReady])
+
+  if (failed || !geometry) return null
+
+  return (
+    <mesh geometry={geometry}>
+      <meshStandardMaterial color={color} roughness={0.5} metalness={0.1} wireframe={wireframe} />
+    </mesh>
+  )
+}
+
+// ===== サムネイル専用モデル(3/4ビューでカメラをタイトにフィットさせる) =====
+function ThumbnailModel({
+  filePath,
+  onReady,
+  onError,
+  color = '#4a90d9',
+  wireframe = false,
+}: {
+  filePath: string
+  onReady?: () => void
+  onError?: () => void
+  color?: string
+  wireframe?: boolean
+}) {
+  const [geometry, setGeometry] = useState<THREE.BufferGeometry | null>(null)
+  const [failed, setFailed] = useState(false)
+  const camera = useThree((state) => state.camera)
+  const readyCalled = useRef(false)
+
+  useEffect(() => {
+    let cancelled = false
+    readyCalled.current = false
+    setGeometry(null)
+    loadModelGeometry(filePath)
+      .then((geo) => {
+        if (!cancelled) setGeometry(geo)
+      })
+      .catch((e) => {
+        console.error('モデル読み込み失敗:', filePath, e)
+        if (!cancelled) {
+          setFailed(true)
+          onError?.()
+        }
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [filePath])
+
+  useEffect(() => {
+    if (!geometry) return
+    const persp = camera as THREE.PerspectiveCamera
+    geometry.computeBoundingBox()
+    geometry.computeBoundingSphere()
+    const box = geometry.boundingBox!
+    const sphere = geometry.boundingSphere!
+    const center = box.getCenter(new THREE.Vector3())
+    const radius = sphere.radius
+
+    const dir = new THREE.Vector3(1, 0.62, 1).normalize()
+    const right = new THREE.Vector3()
+      .crossVectors(new THREE.Vector3(0, 1, 0), dir)
+      .normalize()
+    const up = new THREE.Vector3().crossVectors(dir, right).normalize()
+    const tanHalf = Math.tan(THREE.MathUtils.degToRad(persp.fov / 2))
+    let d = 0
+    for (const cx of [box.min.x, box.max.x]) {
+      for (const cy of [box.min.y, box.max.y]) {
+        for (const cz of [box.min.z, box.max.z]) {
+          const p = new THREE.Vector3(cx, cy, cz).sub(center)
+          const x = p.dot(right)
+          const y = p.dot(up)
+          const z = p.dot(dir)
+          d = Math.max(d, z + Math.abs(y) / tanHalf, z + Math.abs(x) / tanHalf)
+        }
+      }
+    }
+    d *= 1.06
+    persp.position.copy(center).addScaledVector(dir, d)
+    persp.up.copy(up)
+    persp.lookAt(center)
+    persp.near = Math.max(0.1, d - 2 * radius)
+    persp.far = d + 3 * radius
+    persp.updateProjectionMatrix()
+
+    const id = requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        if (!readyCalled.current) {
+          readyCalled.current = true
+          onReady?.()
+        }
+      })
+    })
+    return () => cancelAnimationFrame(id)
+  }, [geometry, camera, onReady])
 
   if (failed || !geometry) return null
 
@@ -254,12 +423,20 @@ function ThumbnailFactory() {
     setCurrent(null)
   }
 
+  // 読み込み失敗時はキーを失敗として記録し、キューを次へ進める
+  const handleFailed = (key: string) => {
+    failedThumbnailKeys.add(key)
+    queuedKeys.delete(key)
+    notify(key)
+    setCurrent(null)
+  }
+
   if (!current) return null
 
-  const key = cacheKey(current.file.path, current.color, current.bg, current.wireframe)
+  const key = cacheKey(current.file, current.color, current.bg, current.wireframe)
 
   return (
-    <div style={{ position: 'fixed', top: -9999, left: -9999, width: 256, height: 256 }}>
+    <div style={{ position: 'fixed', top: -9999, left: -9999, width: 320, height: 320 }}>
       <Canvas
         key={key}
         gl={{ preserveDrawingBuffer: true, antialias: true }}
@@ -269,14 +446,13 @@ function ThumbnailFactory() {
         <ambientLight intensity={0.5} />
         <directionalLight position={[10, 10, 10]} intensity={0.6} />
         <directionalLight position={[-10, 5, -10]} intensity={0.3} />
-        <Bounds fit clip observe margin={1.3} maxDuration={0}>
-          <FittedModel
-            filePath={current.file.path}
-            color={current.color}
-            wireframe={current.wireframe}
-            onReady={() => setFitReady(true)}
-          />
-        </Bounds>
+        <ThumbnailModel
+          filePath={current.file.path}
+          color={current.color}
+          wireframe={current.wireframe}
+          onReady={() => setFitReady(true)}
+          onError={() => handleFailed(key)}
+        />
         <Capture ready={fitReady} onCapture={(url) => handleCaptured(key, url)} />
       </Canvas>
     </div>
@@ -304,18 +480,21 @@ function StlCard({
   wireframe: boolean
 }) {
   const { ref, inView } = useInView()
-  const key = cacheKey(file.path, color, bg, wireframe)
+  const key = cacheKey(file, color, bg, wireframe)
   const [thumbnail, setThumbnail] = useState<string | null>(() => thumbnailCache.get(key) ?? null)
+  const [thumbFailed, setThumbFailed] = useState(() => failedThumbnailKeys.has(key))
   const [dims, setDims] = useState(() => dimensionsCache.get(file.path) ?? null)
 
   useEffect(() => {
     setThumbnail(thumbnailCache.get(key) ?? null)
+    setThumbFailed(failedThumbnailKeys.has(key))
   }, [key])
 
   useEffect(() => {
     if (!inView || thumbnail) return
     const unsub = subscribeThumbnail(key, () => {
       setThumbnail(thumbnailCache.get(key) ?? null)
+      setThumbFailed(failedThumbnailKeys.has(key))
     })
     requestThumbnail(file, color, bg, wireframe)
     return unsub
@@ -324,7 +503,7 @@ function StlCard({
   useEffect(() => {
     if (!inView || dims) return
     let cancelled = false
-    loadStlGeometry(file.path)
+    loadModelGeometry(file.path)
       .then(() => {
         if (cancelled) return
         const d = dimensionsCache.get(file.path)
@@ -345,7 +524,7 @@ function StlCard({
         {thumbnail ? (
           <img src={thumbnail} alt={baseName(file.name)} className="stl-thumbnail-img" />
         ) : (
-          <div className="stl-placeholder">読込中...</div>
+          <div className="stl-placeholder">{thumbFailed ? '読込失敗' : '読込中...'}</div>
         )}
       </div>
       <div className="stl-name" title={file.name}>
@@ -467,18 +646,29 @@ function App() {
   const [bgColor, setBgColor] = useState('#333333')
   const [currentSource, setCurrentSource] = useState<string | null>(null)
 
-  const processSourcePath = async (sourcePath: string) => {
+  const processSourcePaths = async (sourcePaths: string[], sourceLabel: string | null) => {
     setLoading(true)
     setStatusMessage('処理中...')
     setSelected(new Set())
-    setCurrentSource(sourcePath)
+    setCurrentSource(sourceLabel)
+    clearGeometryCaches()
     try {
-      const files = await window.stlViewerAPI.processSource(sourcePath)
-      setStlFiles(files)
+      const merged: StlFile[] = []
+      const seen = new Set<string>()
+      for (const sourcePath of sourcePaths) {
+        const files = await window.stlViewerAPI.processSource(sourcePath)
+        for (const f of files) {
+          if (!seen.has(f.path)) {
+            seen.add(f.path)
+            merged.push(f)
+          }
+        }
+      }
+      setStlFiles(merged)
       setStatusMessage(
-        files.length > 0
-          ? `${files.length}個のSTLファイルを読み込みました`
-          : 'STLファイルが見つかりませんでした'
+        merged.length > 0
+          ? `${merged.length}個のモデルファイルを読み込みました`
+          : 'モデルファイルが見つかりませんでした'
       )
     } catch (e) {
       console.error(e)
@@ -486,6 +676,10 @@ function App() {
     } finally {
       setLoading(false)
     }
+  }
+
+  const processSourcePath = async (sourcePath: string) => {
+    await processSourcePaths([sourcePath], sourcePath)
   }
 
   const handleSelectFile = async () => {
@@ -502,14 +696,18 @@ function App() {
 
   const handleDrop = async (e: React.DragEvent<HTMLDivElement>) => {
     e.preventDefault()
-    const file = e.dataTransfer.files[0]
-    if (!file) return
-    const filePath = (file as unknown as { path?: string }).path
-    if (!filePath) {
+    const droppedFiles = Array.from(e.dataTransfer.files)
+    if (droppedFiles.length === 0) return
+    const paths: string[] = []
+    for (const f of droppedFiles) {
+      const p = window.stlViewerAPI.getPathForFile(f)
+      if (p) paths.push(p)
+    }
+    if (paths.length === 0) {
       setStatusMessage('ファイルパスを取得できませんでした')
       return
     }
-    await processSourcePath(filePath)
+    await processSourcePaths(paths, paths.length === 1 ? paths[0] : `${paths.length}件のソース`)
   }
 
   const handleDragOver = (e: React.DragEvent<HTMLDivElement>) => {
@@ -561,7 +759,7 @@ function App() {
     <div className="app-container" onDrop={handleDrop} onDragOver={handleDragOver}>
       <div className="toolbar">
         <button onClick={handleSelectFile} disabled={loading}>
-          {loading ? '処理中...' : 'ファイルを選択(RAR/ZIP/STL)'}
+          {loading ? '処理中...' : 'ファイルを選択(RAR/ZIP/3Dモデル)'}
         </button>
         <button onClick={handleSelectFolder} disabled={loading}>
           フォルダを選択
