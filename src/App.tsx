@@ -87,13 +87,35 @@ function disposeModel(model: LoadedModel) {
   }
 }
 
+// 量子化された属性(BYTE/SHORT等)をFloat32へ揃える(マージ時の型不一致を防ぐ)
+function toFloat32Attribute(geo: THREE.BufferGeometry, name: string) {
+  const attr = geo.getAttribute(name) as THREE.BufferAttribute | undefined
+  if (!attr || attr.array instanceof Float32Array) return
+  const src = attr.array
+  const out = new Float32Array(src.length)
+  for (let i = 0; i < src.length; i++) {
+    let v = src[i]
+    if (attr.normalized) {
+      if (src instanceof Int8Array) v = Math.max(v / 127, -1)
+      else if (src instanceof Uint8Array) v = v / 255
+      else if (src instanceof Int16Array) v = Math.max(v / 32767, -1)
+      else if (src instanceof Uint16Array) v = v / 65535
+    }
+    out[i] = v
+  }
+  geo.setAttribute(name, new THREE.BufferAttribute(out, attr.itemSize))
+}
+
 // Group(OBJ/GLB/3MF)を単一のBufferGeometryへ統合する
 function groupToGeometry(group: THREE.Object3D): THREE.BufferGeometry {
   group.updateMatrixWorld(true)
   const parts: THREE.BufferGeometry[] = []
   group.traverse((obj) => {
     if (obj instanceof THREE.Mesh) {
-      let geo = obj.geometry.clone().applyMatrix4(obj.matrixWorld)
+      let geo = obj.geometry.clone()
+      toFloat32Attribute(geo, 'position')
+      toFloat32Attribute(geo, 'normal')
+      geo = geo.applyMatrix4(obj.matrixWorld)
       if (geo.getIndex()) geo = geo.toNonIndexed()
       if (!geo.getAttribute('normal')) geo.computeVertexNormals()
       // position+normal以外の属性(uv/color等)はマージ条件を揃えるため除去
