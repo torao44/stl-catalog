@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, useRef, useMemo } from 'react'
 import { Canvas, useThree } from '@react-three/fiber'
 import { OrbitControls, Bounds, useBounds, Environment } from '@react-three/drei'
 import * as THREE from 'three'
@@ -58,9 +58,34 @@ function getSourceBaseName(sourcePath: string) {
   return parts[parts.length - 1] || sourcePath
 }
 
-// ===== モデルジオメトリ & 実寸のキャッシュ =====
-const geometryCache = new Map<string, Promise<THREE.BufferGeometry>>()
+// ===== モデルデータ & 実寸のキャッシュ =====
+interface LoadedModel {
+  geometry: THREE.BufferGeometry // 寸法算出・単色表示用の統合ジオメトリ(中心原点に配置済み)
+  scene?: THREE.Group // GLBで元の色がある場合に保持するシーン(中心原点に配置済み)
+  hasColor: boolean // 元の色(テクスチャ/頂点カラー/マテリアル色)で表示するか
+  hasVertexColors: boolean // 統合ジオメトリに頂点カラーがあるか(PLY)
+}
+
+const modelCache = new Map<string, Promise<LoadedModel>>()
 const dimensionsCache = new Map<string, { x: number; y: number; z: number }>()
+
+function disposeModel(model: LoadedModel) {
+  model.geometry.dispose()
+  if (model.scene) {
+    model.scene.traverse((obj) => {
+      if (obj instanceof THREE.Mesh) {
+        obj.geometry.dispose()
+        const mats = Array.isArray(obj.material) ? obj.material : [obj.material]
+        for (const m of mats) {
+          for (const value of Object.values(m)) {
+            if (value instanceof THREE.Texture) value.dispose()
+          }
+          m.dispose()
+        }
+      }
+    })
+  }
+}
 
 // Group(OBJ/GLB/3MF)を単一のBufferGeometryへ統合する
 function groupToGeometry(group: THREE.Object3D): THREE.BufferGeometry {
@@ -86,11 +111,27 @@ function groupToGeometry(group: THREE.Object3D): THREE.BufferGeometry {
   return merged
 }
 
-function loadModelGeometry(filePath: string): Promise<THREE.BufferGeometry> {
-  if (geometryCache.has(filePath)) {
-    return geometryCache.get(filePath)!
+// GLBシーンに元の色情報(テクスチャ/頂点カラー/白以外のマテリアル色)があるか判定する
+function sceneHasColor(scene: THREE.Object3D): boolean {
+  let found = false
+  scene.traverse((obj) => {
+    if (found || !(obj instanceof THREE.Mesh)) return
+    const mats = Array.isArray(obj.material) ? obj.material : [obj.material]
+    for (const m of mats) {
+      const sm = m as THREE.MeshStandardMaterial
+      if (sm.map) found = true
+      else if (sm.vertexColors && obj.geometry.getAttribute('color')) found = true
+      else if (sm.color && (sm.color.r !== 1 || sm.color.g !== 1 || sm.color.b !== 1)) found = true
+    }
+  })
+  return found
+}
+
+function loadModel(filePath: string): Promise<LoadedModel> {
+  if (modelCache.has(filePath)) {
+    return modelCache.get(filePath)!
   }
-  const promise = (async () => {
+  const promise = (async (): Promise<LoadedModel> => {
     const raw = await window.stlViewerAPI.readFile(filePath)
     const uint8 = raw instanceof Uint8Array ? raw : new Uint8Array(raw)
     const arrayBuffer = uint8.buffer.slice(
@@ -99,10 +140,16 @@ function loadModelGeometry(filePath: string): Promise<THREE.BufferGeometry> {
     ) as ArrayBuffer
     const ext = filePath.slice(filePath.lastIndexOf('.')).toLowerCase()
     let geo: THREE.BufferGeometry
+    let scene: THREE.Group | undefined
+    let hasColor = false
+    let hasVertexColors = false
     if (ext === '.stl') {
       geo = new STLLoader().parse(arrayBuffer)
     } else if (ext === '.ply') {
       geo = new PLYLoader().parse(arrayBuffer)
+      // 頂点カラーがあれば元の色で表示する
+      hasVertexColors = !!geo.getAttribute('color')
+      hasColor = hasVertexColors
     } else if (ext === '.obj') {
       const text = new TextDecoder().decode(arrayBuffer)
       geo = groupToGeometry(new OBJLoader().parse(text))
@@ -112,6 +159,17 @@ function loadModelGeometry(filePath: string): Promise<THREE.BufferGeometry> {
       gltfLoader.setMeshoptDecoder(MeshoptDecoder)
       const gltf = await gltfLoader.parseAsync(arrayBuffer, '')
       geo = groupToGeometry(gltf.scene)
+      if (sceneHasColor(gltf.scene)) {
+        // 元の色があるGLBはマテリアル/テクスチャ付きシーンを保持する。
+        // 統合ジオメトリと同じ中心原点になるようラッパーGroupでずらす
+        hasColor = true
+        geo.computeBoundingBox()
+        const center = geo.boundingBox!.getCenter(new THREE.Vector3())
+        const wrapper = new THREE.Group()
+        wrapper.add(gltf.scene)
+        wrapper.position.copy(center).negate()
+        scene = wrapper
+      }
     } else if (ext === '.3mf') {
       geo = groupToGeometry(new ThreeMFLoader().parse(arrayBuffer))
     } else {
@@ -127,27 +185,31 @@ function loadModelGeometry(filePath: string): Promise<THREE.BufferGeometry> {
       dimensionsCache.set(filePath, { x: size.x, y: size.y, z: size.z })
     }
     geo.center()
-    return geo
+    return { geometry: geo, scene, hasColor, hasVertexColors }
   })()
-  geometryCache.set(filePath, promise)
+  modelCache.set(filePath, promise)
   // キャッシュ上限(100件)を超えたら古いものから破棄する
-  while (geometryCache.size > 100) {
-    const oldestKey = geometryCache.keys().next().value as string
-    geometryCache
+  while (modelCache.size > 100) {
+    const oldestKey = modelCache.keys().next().value as string
+    modelCache
       .get(oldestKey)
-      ?.then((g) => g.dispose())
+      ?.then(disposeModel)
       .catch(() => {})
-    geometryCache.delete(oldestKey)
+    modelCache.delete(oldestKey)
     dimensionsCache.delete(oldestKey)
   }
   return promise
 }
 
+function loadModelGeometry(filePath: string): Promise<THREE.BufferGeometry> {
+  return loadModel(filePath).then((m) => m.geometry)
+}
+
 function clearGeometryCaches() {
-  for (const p of geometryCache.values()) {
-    p.then((g) => g.dispose()).catch(() => {})
+  for (const p of modelCache.values()) {
+    p.then(disposeModel).catch(() => {})
   }
-  geometryCache.clear()
+  modelCache.clear()
   dimensionsCache.clear()
 }
 
@@ -159,8 +221,11 @@ interface QueueItem {
   wireframe: boolean
 }
 
+// 描画仕様のバージョン。変えると旧仕様で描かれたディスクキャッシュが無効化される
+const RENDER_VERSION = '2'
+
 function cacheKey(file: StlFile, color: string, bg: string, wireframe: boolean) {
-  return `${file.path}::${file.size}::${file.mtime}::${color}::${bg}::${wireframe ? 'wire' : 'solid'}`
+  return `v${RENDER_VERSION}::${file.path}::${file.size}::${file.mtime}::${color}::${bg}::${wireframe ? 'wire' : 'solid'}`
 }
 
 const thumbnailCache = new Map<string, string>()
@@ -229,6 +294,75 @@ function useInView(rootMargin = '400px') {
   return { ref, inView }
 }
 
+// ファイルパスからモデルを読み込む共通フック
+function useLoadedModel(filePath: string, onError?: () => void) {
+  const [model, setModel] = useState<LoadedModel | null>(null)
+  const [failed, setFailed] = useState(false)
+
+  useEffect(() => {
+    let cancelled = false
+    setModel(null)
+    setFailed(false)
+    loadModel(filePath)
+      .then((m) => {
+        if (!cancelled) setModel(m)
+      })
+      .catch((e) => {
+        console.error('モデル読み込み失敗:', filePath, e)
+        if (!cancelled) {
+          setFailed(true)
+          onError?.()
+        }
+      })
+    return () => {
+      cancelled = true
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [filePath])
+
+  return { model, failed }
+}
+
+// モデル本体の描画(元の色があるGLBはシーンごと、それ以外は単色/頂点カラーのマテリアル)
+function ModelMesh({
+  model,
+  color,
+  wireframe,
+}: {
+  model: LoadedModel
+  color: string
+  wireframe: boolean
+}) {
+  // シーンはサムネイルとモーダルで同時に使えるようクローンして描く(ジオメトリ/マテリアルは共有)
+  const sceneClone = useMemo(() => (model.scene ? model.scene.clone(true) : null), [model])
+
+  useEffect(() => {
+    if (!sceneClone) return
+    sceneClone.traverse((obj) => {
+      if (obj instanceof THREE.Mesh) {
+        const mats = Array.isArray(obj.material) ? obj.material : [obj.material]
+        for (const m of mats) {
+          ;(m as THREE.MeshStandardMaterial).wireframe = wireframe
+        }
+      }
+    })
+  }, [sceneClone, wireframe])
+
+  if (sceneClone) return <primitive object={sceneClone} />
+
+  return (
+    <mesh geometry={model.geometry}>
+      <meshStandardMaterial
+        color={model.hasVertexColors ? '#ffffff' : color}
+        vertexColors={model.hasVertexColors}
+        roughness={0.5}
+        metalness={0.1}
+        wireframe={wireframe}
+      />
+    </mesh>
+  )
+}
+
 // ===== STLメッシュ+自動フィッティング(共有) =====
 function FittedModel({
   filePath,
@@ -243,33 +377,16 @@ function FittedModel({
   color?: string
   wireframe?: boolean
 }) {
-  const [geometry, setGeometry] = useState<THREE.BufferGeometry | null>(null)
-  const [failed, setFailed] = useState(false)
+  const { model, failed } = useLoadedModel(filePath, onError)
   const bounds = useBounds()
   const readyCalled = useRef(false)
 
   useEffect(() => {
-    let cancelled = false
     readyCalled.current = false
-    setGeometry(null)
-    loadModelGeometry(filePath)
-      .then((geo) => {
-        if (!cancelled) setGeometry(geo)
-      })
-      .catch((e) => {
-        console.error('モデル読み込み失敗:', filePath, e)
-        if (!cancelled) {
-          setFailed(true)
-          onError?.()
-        }
-      })
-    return () => {
-      cancelled = true
-    }
   }, [filePath])
 
   useEffect(() => {
-    if (!geometry) return
+    if (!model) return
     const id = requestAnimationFrame(() => {
       bounds.refresh().fit()
       requestAnimationFrame(() => {
@@ -280,15 +397,11 @@ function FittedModel({
       })
     })
     return () => cancelAnimationFrame(id)
-  }, [geometry, bounds, onReady])
+  }, [model, bounds, onReady])
 
-  if (failed || !geometry) return null
+  if (failed || !model) return null
 
-  return (
-    <mesh geometry={geometry}>
-      <meshStandardMaterial color={color} roughness={0.5} metalness={0.1} wireframe={wireframe} />
-    </mesh>
-  )
+  return <ModelMesh model={model} color={color} wireframe={wireframe} />
 }
 
 // ===== サムネイル専用モデル(3/4ビューでカメラをタイトにフィットさせる) =====
@@ -305,33 +418,17 @@ function ThumbnailModel({
   color?: string
   wireframe?: boolean
 }) {
-  const [geometry, setGeometry] = useState<THREE.BufferGeometry | null>(null)
-  const [failed, setFailed] = useState(false)
+  const { model, failed } = useLoadedModel(filePath, onError)
   const camera = useThree((state) => state.camera)
   const readyCalled = useRef(false)
 
   useEffect(() => {
-    let cancelled = false
     readyCalled.current = false
-    setGeometry(null)
-    loadModelGeometry(filePath)
-      .then((geo) => {
-        if (!cancelled) setGeometry(geo)
-      })
-      .catch((e) => {
-        console.error('モデル読み込み失敗:', filePath, e)
-        if (!cancelled) {
-          setFailed(true)
-          onError?.()
-        }
-      })
-    return () => {
-      cancelled = true
-    }
   }, [filePath])
 
   useEffect(() => {
-    if (!geometry) return
+    if (!model) return
+    const geometry = model.geometry
     const persp = camera as THREE.PerspectiveCamera
     geometry.computeBoundingBox()
     geometry.computeBoundingSphere()
@@ -375,15 +472,11 @@ function ThumbnailModel({
       })
     })
     return () => cancelAnimationFrame(id)
-  }, [geometry, camera, onReady])
+  }, [model, camera, onReady])
 
-  if (failed || !geometry) return null
+  if (failed || !model) return null
 
-  return (
-    <mesh geometry={geometry}>
-      <meshStandardMaterial color={color} roughness={0.5} metalness={0.1} wireframe={wireframe} />
-    </mesh>
-  )
+  return <ModelMesh model={model} color={color} wireframe={wireframe} />
 }
 
 // Canvasの中身を画像として撮影するコンポーネント
