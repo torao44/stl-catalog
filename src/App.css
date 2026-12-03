@@ -321,3 +321,98 @@
   border-color: white;
   box-shadow: 0 0 0 1px #4a90d9;
 }
+
+/* モーダルのツールバー */
+.modal-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  padding: 8px 16px;
+  background: #2f2f2f;
+  border-top: 1px solid #444;
+  color: #ddd;
+  font-size: 12px;
+}
+
+.modal-tool-group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.modal-tool-label {
+  color: #aaa;
+}
+
+.modal-btn {
+  padding: 5px 10px;
+  cursor: pointer;
+  border: 1px solid #555;
+  background: #3a3a3a;
+  color: white;
+  border-radius: 4px;
+  font-size: 12px;
+}
+
+.modal-btn:hover {
+  border-color: #999;
+}
+
+.modal-btn.active {
+  background: #4a90d9;
+  border-color: #4a90d9;
+}
+
+.modal-btn.recording {
+  background: #c0392b;
+  border-color: #c0392b;
+}
+
+.modal-seg {
+  display: flex;
+}
+
+.modal-seg button {
+  padding: 5px 9px;
+  cursor: pointer;
+  border: 1px solid #555;
+  background: #3a3a3a;
+  color: white;
+  font-size: 12px;
+  border-radius: 0;
+  margin-left: -1px;
+}
+
+.modal-seg button:first-child {
+  border-radius: 4px 0 0 4px;
+  margin-left: 0;
+}
+
+.modal-seg button:last-child {
+  border-radius: 0 4px 4px 0;
+}
+
+.modal-seg button.active {
+  background: #4a90d9;
+  border-color: #4a90d9;
+}
+
+.modal-slider {
+  width: 110px;
+  accent-color: #4a90d9;
+  cursor: pointer;
+}
+
+/* モーダルの情報表示 */
+.modal-info {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+  padding: 8px 16px;
+  background: #333;
+  border-top: 1px solid #444;
+  color: #ccc;
+  font-size: 12px;
+  min-height: 16px;
+}

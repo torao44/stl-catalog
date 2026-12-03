@@ -59,22 +59,39 @@ function getSourceBaseName(sourcePath: string) {
 }
 
 // ===== モデルデータ & 実寸のキャッシュ =====
+// 分解表示用に保持する個別メッシュ(ジオメトリはモデル中心原点基準の座標に変換済み)
+interface ModelPart {
+  geometry: THREE.BufferGeometry
+  material?: THREE.Material | THREE.Material[] // 元ファイルのマテリアル(無い形式もある)
+}
+
 interface LoadedModel {
   geometry: THREE.BufferGeometry // 寸法算出・単色表示用の統合ジオメトリ(中心原点に配置済み)
   scene?: THREE.Group // GLBで元の色がある場合に保持するシーン(中心原点に配置済み)
   hasColor: boolean // 元の色(テクスチャ/頂点カラー/マテリアル色)で表示するか
   hasVertexColors: boolean // 統合ジオメトリに頂点カラーがあるか(PLY)
+  parts: ModelPart[] // 分解表示・パーツ単位表示用
+  volume: number // 統合ジオメトリから算出した体積(mm^3)
+  faceCount: number // 統合ジオメトリの三角形数
+  partCount: number // メッシュ数
 }
 
 const modelCache = new Map<string, Promise<LoadedModel>>()
 const dimensionsCache = new Map<string, { x: number; y: number; z: number }>()
 
 function disposeModel(model: LoadedModel) {
-  model.geometry.dispose()
+  const disposedGeo = new Set<string>()
+  const disposeGeo = (g: THREE.BufferGeometry) => {
+    if (disposedGeo.has(g.uuid)) return
+    disposedGeo.add(g.uuid)
+    g.dispose()
+  }
+  disposeGeo(model.geometry)
+  for (const p of model.parts) disposeGeo(p.geometry)
   if (model.scene) {
     model.scene.traverse((obj) => {
       if (obj instanceof THREE.Mesh) {
-        obj.geometry.dispose()
+        disposeGeo(obj.geometry)
         const mats = Array.isArray(obj.material) ? obj.material : [obj.material]
         for (const m of mats) {
           for (const value of Object.values(m)) {
@@ -133,6 +150,63 @@ function groupToGeometry(group: THREE.Object3D): THREE.BufferGeometry {
   return merged
 }
 
+// Group内の各メッシュをワールド変換を焼き込んだ個別ジオメトリとして取り出す(分解表示用)
+function groupToParts(group: THREE.Object3D): ModelPart[] {
+  group.updateMatrixWorld(true)
+  const parts: ModelPart[] = []
+  group.traverse((obj) => {
+    if (obj instanceof THREE.Mesh) {
+      const geo = obj.geometry.clone()
+      geo.applyMatrix4(obj.matrixWorld)
+      parts.push({ geometry: geo, material: obj.material })
+    }
+  })
+  return parts
+}
+
+// ジオメトリの体積(三角形の符号付き体積の合計の絶対値)と三角形数を数える
+function computeGeometryStats(geo: THREE.BufferGeometry): { volume: number; faceCount: number } {
+  const pos = geo.getAttribute('position')
+  if (!pos) return { volume: 0, faceCount: 0 }
+  const index = geo.getIndex()
+  const faceCount = Math.floor((index ? index.count : pos.count) / 3)
+  const arr = pos.array as ArrayLike<number>
+  let volume = 0
+  if (index) {
+    const idx = index.array as ArrayLike<number>
+    for (let f = 0; f < faceCount; f++) {
+      const ia = idx[f * 3] * 3
+      const ib = idx[f * 3 + 1] * 3
+      const ic = idx[f * 3 + 2] * 3
+      const ax = arr[ia]
+      const ay = arr[ia + 1]
+      const az = arr[ia + 2]
+      const bx = arr[ib]
+      const by = arr[ib + 1]
+      const bz = arr[ib + 2]
+      const cx = arr[ic]
+      const cy = arr[ic + 1]
+      const cz = arr[ic + 2]
+      volume += (ax * (by * cz - bz * cy) - ay * (bx * cz - bz * cx) + az * (bx * cy - by * cx)) / 6
+    }
+  } else {
+    for (let f = 0; f < faceCount; f++) {
+      const ia = f * 9
+      const ax = arr[ia]
+      const ay = arr[ia + 1]
+      const az = arr[ia + 2]
+      const bx = arr[ia + 3]
+      const by = arr[ia + 4]
+      const bz = arr[ia + 5]
+      const cx = arr[ia + 6]
+      const cy = arr[ia + 7]
+      const cz = arr[ia + 8]
+      volume += (ax * (by * cz - bz * cy) - ay * (bx * cz - bz * cx) + az * (bx * cy - by * cx)) / 6
+    }
+  }
+  return { volume: Math.abs(volume), faceCount }
+}
+
 // GLBシーンに元の色情報(テクスチャ/頂点カラー/白以外のマテリアル色)があるか判定する
 function sceneHasColor(scene: THREE.Object3D): boolean {
   let found = false
@@ -163,6 +237,7 @@ function loadModel(filePath: string): Promise<LoadedModel> {
     const ext = filePath.slice(filePath.lastIndexOf('.')).toLowerCase()
     let geo: THREE.BufferGeometry
     let scene: THREE.Group | undefined
+    let sourceGroup: THREE.Object3D | undefined // 分解表示用に個別メッシュを取り出す元グループ
     let hasColor = false
     let hasVertexColors = false
     if (ext === '.stl') {
@@ -174,12 +249,14 @@ function loadModel(filePath: string): Promise<LoadedModel> {
       hasColor = hasVertexColors
     } else if (ext === '.obj') {
       const text = new TextDecoder().decode(arrayBuffer)
-      geo = groupToGeometry(new OBJLoader().parse(text))
+      sourceGroup = new OBJLoader().parse(text)
+      geo = groupToGeometry(sourceGroup)
     } else if (ext === '.glb') {
       await MeshoptDecoder.ready
       const gltfLoader = new GLTFLoader()
       gltfLoader.setMeshoptDecoder(MeshoptDecoder)
       const gltf = await gltfLoader.parseAsync(arrayBuffer, '')
+      sourceGroup = gltf.scene
       geo = groupToGeometry(gltf.scene)
       if (sceneHasColor(gltf.scene)) {
         // 元の色があるGLBはマテリアル/テクスチャ付きシーンを保持する。
@@ -193,7 +270,8 @@ function loadModel(filePath: string): Promise<LoadedModel> {
         scene = wrapper
       }
     } else if (ext === '.3mf') {
-      geo = groupToGeometry(new ThreeMFLoader().parse(arrayBuffer))
+      sourceGroup = new ThreeMFLoader().parse(arrayBuffer)
+      geo = groupToGeometry(sourceGroup)
     } else {
       throw new Error(`未対応の拡張子です: ${ext}`)
     }
@@ -201,13 +279,39 @@ function loadModel(filePath: string): Promise<LoadedModel> {
       geo.computeVertexNormals()
     }
     geo.computeBoundingBox()
-    if (geo.boundingBox) {
-      const size = new THREE.Vector3()
-      geo.boundingBox.getSize(size)
-      dimensionsCache.set(filePath, { x: size.x, y: size.y, z: size.z })
+    const geoBox = geo.boundingBox!
+    const size = new THREE.Vector3()
+    geoBox.getSize(size)
+    dimensionsCache.set(filePath, { x: size.x, y: size.y, z: size.z })
+    const center = geoBox.getCenter(new THREE.Vector3())
+
+    // 分解表示用に個別メッシュを保持する(統合ジオメトリと同じ中心原点基準に揃える)
+    let parts: ModelPart[]
+    if (sourceGroup) {
+      parts = groupToParts(sourceGroup)
+      if (parts.length === 0) {
+        parts = [{ geometry: geo }]
+      } else {
+        for (const p of parts) p.geometry.translate(-center.x, -center.y, -center.z)
+      }
+    } else {
+      // STL/PLYは単一メッシュなので統合ジオメトリ自体をパーツとする(この後のcenter()で中心化される)
+      parts = [{ geometry: geo }]
     }
+    const stats = computeGeometryStats(geo)
+
     geo.center()
-    return { geometry: geo, scene, hasColor, hasVertexColors }
+    geo.computeBoundingSphere()
+    return {
+      geometry: geo,
+      scene,
+      hasColor,
+      hasVertexColors,
+      parts,
+      volume: stats.volume,
+      faceCount: stats.faceCount,
+      partCount: parts.length,
+    }
   })()
   modelCache.set(filePath, promise)
   // キャッシュ上限(100件)を超えたら古いものから破棄する
@@ -385,45 +489,155 @@ function ModelMesh({
   )
 }
 
-// ===== STLメッシュ+自動フィッティング(共有) =====
-function FittedModel({
-  filePath,
-  onReady,
-  onError,
-  color = '#4a90d9',
-  wireframe = false,
+// ===== 拡大モーダル専用の描画(パーツ単位・分解表示・表示モード対応) =====
+type DisplayMode = 'original' | 'single' | 'hologram'
+
+// LoadedModelのパーツからモーダル表示用グループを組み立てる。
+// 各パーツはサブグループに分け、userData.center(パーツ重心)を持たせて分解オフセットに使う。
+// 表示用に新規作成したマテリアルは group.userData.createdMaterials に集め、破棄できるようにする
+function buildModalGroup(model: LoadedModel, mode: DisplayMode, color: string, wireframe: boolean) {
+  const group = new THREE.Group()
+  const createdMaterials: THREE.Material[] = []
+  const singleMaterial = () => {
+    const m = new THREE.MeshStandardMaterial({
+      color,
+      roughness: 0.5,
+      metalness: 0.1,
+      wireframe,
+    })
+    createdMaterials.push(m)
+    return m
+  }
+
+  for (const part of model.parts) {
+    const partGroup = new THREE.Group()
+    part.geometry.computeBoundingBox()
+    partGroup.userData.center = part.geometry.boundingBox!.getCenter(new THREE.Vector3())
+
+    if (mode === 'hologram') {
+      const solidMat = new THREE.MeshBasicMaterial({
+        color: '#19c2dc',
+        transparent: true,
+        opacity: 0.22,
+        depthWrite: false,
+      })
+      const wireMat = new THREE.MeshBasicMaterial({
+        color: '#4df3ff',
+        wireframe: true,
+        transparent: true,
+        opacity: 0.5,
+      })
+      createdMaterials.push(solidMat, wireMat)
+      partGroup.add(new THREE.Mesh(part.geometry, solidMat))
+      partGroup.add(new THREE.Mesh(part.geometry, wireMat))
+    } else if (mode === 'single') {
+      partGroup.add(new THREE.Mesh(part.geometry, singleMaterial()))
+    } else if (part.material) {
+      const mesh = new THREE.Mesh(part.geometry, part.material)
+      mesh.userData.usesPartMaterial = true // ワイヤーフレーム切替の対象(共有マテリアル)
+      partGroup.add(mesh)
+    } else if (model.hasVertexColors && part.geometry.getAttribute('color')) {
+      const m = new THREE.MeshStandardMaterial({
+        color: '#ffffff',
+        vertexColors: true,
+        roughness: 0.5,
+        metalness: 0.1,
+        wireframe,
+      })
+      createdMaterials.push(m)
+      partGroup.add(new THREE.Mesh(part.geometry, m))
+    } else {
+      partGroup.add(new THREE.Mesh(part.geometry, singleMaterial()))
+    }
+    group.add(partGroup)
+  }
+  group.userData.createdMaterials = createdMaterials
+  return group
+}
+
+function ModalModel({
+  model,
+  mode,
+  color,
+  wireframe,
+  explode,
 }: {
-  filePath: string
-  onReady?: () => void
-  onError?: () => void
-  color?: string
-  wireframe?: boolean
+  model: LoadedModel
+  mode: DisplayMode
+  color: string
+  wireframe: boolean
+  explode: number
 }) {
-  const { model, failed } = useLoadedModel(filePath, onError)
   const bounds = useBounds()
-  const readyCalled = useRef(false)
+  const group = useMemo(
+    () => buildModalGroup(model, mode, color, wireframe),
+    [model, mode, color, wireframe]
+  )
 
+  // 組み立て時に作成したマテリアルはグループの差し替え/アンマウント時に破棄する
   useEffect(() => {
-    readyCalled.current = false
-  }, [filePath])
+    return () => {
+      const created = (group.userData.createdMaterials ?? []) as THREE.Material[]
+      for (const m of created) m.dispose()
+    }
+  }, [group])
 
+  // 元マテリアルを使うメッシュへワイヤーフレーム設定を反映する
   useEffect(() => {
-    if (!model) return
+    group.traverse((obj) => {
+      if (obj instanceof THREE.Mesh && obj.userData.usesPartMaterial) {
+        const mats = Array.isArray(obj.material) ? obj.material : [obj.material]
+        for (const m of mats) {
+          ;(m as THREE.MeshStandardMaterial).wireframe = wireframe
+        }
+      }
+    })
+  }, [group, wireframe])
+
+  // 分解表示: 各パーツをモデル中心から放射状にずらす(単一パーツでは中心=原点なので動かない)
+  useEffect(() => {
+    const radius = model.geometry.boundingSphere?.radius ?? 0
+    for (const partGroup of group.children) {
+      const center = partGroup.userData.center as THREE.Vector3 | undefined
+      if (!center || center.lengthSq() < 1e-10 || explode <= 0) {
+        partGroup.position.set(0, 0, 0)
+      } else {
+        partGroup.position
+          .copy(center)
+          .normalize()
+          .multiplyScalar(explode * radius * 0.9)
+      }
+    }
+  }, [group, explode, model])
+
+  // モデルが変わったらカメラをフィットさせる
+  useEffect(() => {
     const id = requestAnimationFrame(() => {
       bounds.refresh().fit()
-      requestAnimationFrame(() => {
-        if (!readyCalled.current) {
-          readyCalled.current = true
-          onReady?.()
-        }
-      })
     })
     return () => cancelAnimationFrame(id)
-  }, [model, bounds, onReady])
+  }, [model, bounds])
 
-  if (failed || !model) return null
+  return <primitive object={group} />
+}
 
-  return <ModelMesh model={model} color={color} wireframe={wireframe} />
+// 向き補正などモデルの外形が変わる操作のたびにカメラをフィットし直す
+function RefitOnChange({ dep }: { dep: unknown }) {
+  const bounds = useBounds()
+  const first = useRef(true)
+
+  useEffect(() => {
+    if (first.current) {
+      first.current = false
+      return
+    }
+    const id = requestAnimationFrame(() => {
+      bounds.refresh().fit()
+    })
+    return () => cancelAnimationFrame(id)
+  }, [dep, bounds])
+
+  return null
 }
 
 // ===== サムネイル専用モデル(3/4ビューでカメラをタイトにフィットさせる) =====
@@ -659,6 +873,17 @@ function StlCard({
   )
 }
 
+// モーダルの背景色プリセット
+const MODAL_BG_COLORS = ['#1e1e1e', '#333333', '#000000', '#2c3e50', '#ffffff', '#cccccc']
+
+// 自動正立: 最も大きい寸法が縦(Y)になる回転を返す(HoloForgeの考え方を踏襲)
+function autoOrientRotation(dims: { x: number; y: number; z: number }): [number, number, number] {
+  const { x: dx, y: dy, z: dz } = dims
+  if (dy >= dx && dy >= dz) return [0, 0, 0]
+  if (dz >= dx && dz >= dy) return [-Math.PI / 2, 0, 0]
+  return [0, 0, Math.PI / 2]
+}
+
 // ===== 拡大モーダル(ライブ3D) =====
 function EnlargeModal({
   file,
@@ -682,6 +907,91 @@ function EnlargeModal({
     onClose()
   }
 
+  const { model } = useLoadedModel(file.path)
+  const [autoRotate, setAutoRotate] = useState(false)
+  const [rotateSpeed, setRotateSpeed] = useState(2)
+  const [explode, setExplode] = useState(0)
+  const [showGrid, setShowGrid] = useState(false)
+  const [displayMode, setDisplayMode] = useState<DisplayMode>('original')
+  const [rotation, setRotation] = useState<[number, number, number]>([0, 0, 0])
+  const [modalBg, setModalBg] = useState(bg)
+
+  const dims = dimensionsCache.get(file.path) ?? null
+
+  // 回転後の外形からグリッドの大きさと置き位置(底面)を求める
+  const gridInfo = useMemo(() => {
+    if (!dims) return null
+    const box = new THREE.Box3(
+      new THREE.Vector3(-dims.x / 2, -dims.y / 2, -dims.z / 2),
+      new THREE.Vector3(dims.x / 2, dims.y / 2, dims.z / 2)
+    )
+    box.applyMatrix4(
+      new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rotation[0], rotation[1], rotation[2]))
+    )
+    const size = box.getSize(new THREE.Vector3())
+    const gridSize = Math.max(size.x, size.z, 1) * 1.8
+    return { size: gridSize, y: -size.y / 2 }
+  }, [dims, rotation])
+
+  // ===== 録画(CanvasのcaptureStream + MediaRecorder) =====
+  const canvasElRef = useRef<HTMLCanvasElement | null>(null)
+  const recorderRef = useRef<MediaRecorder | null>(null)
+  const chunksRef = useRef<Blob[]>([])
+  const [recording, setRecording] = useState(false)
+
+  const startRecording = () => {
+    const canvas = canvasElRef.current
+    if (!canvas || typeof MediaRecorder === 'undefined') return
+    const stream = canvas.captureStream(30)
+    let mimeType = ''
+    for (const cand of ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm']) {
+      if (MediaRecorder.isTypeSupported(cand)) {
+        mimeType = cand
+        break
+      }
+    }
+    const recorder = mimeType
+      ? new MediaRecorder(stream, { mimeType })
+      : new MediaRecorder(stream)
+    chunksRef.current = []
+    recorder.ondataavailable = (e) => {
+      if (e.data.size > 0) chunksRef.current.push(e.data)
+    }
+    recorder.onstop = () => {
+      const blob = new Blob(chunksRef.current, { type: 'video/webm' })
+      const url = URL.createObjectURL(blob)
+      const a = document.createElement('a')
+      a.href = url
+      a.download = `${baseName(file.name).replace(/\.[^.]+$/, '')}.webm`
+      a.click()
+      setTimeout(() => URL.revokeObjectURL(url), 5000)
+      setRecording(false)
+      recorderRef.current = null
+    }
+    recorderRef.current = recorder
+    recorder.start(200)
+    setRecording(true)
+  }
+
+  const stopRecording = () => {
+    if (recorderRef.current && recorderRef.current.state !== 'inactive') {
+      recorderRef.current.stop()
+    }
+  }
+
+  // モーダルを閉じたら録画も止める
+  useEffect(() => {
+    return () => {
+      if (recorderRef.current && recorderRef.current.state !== 'inactive') {
+        recorderRef.current.stop()
+      }
+    }
+  }, [])
+
+  const handleAutoOrient = () => {
+    if (dims) setRotation(autoOrientRotation(dims))
+  }
+
   return (
     <div className="modal-overlay" onClick={handleOverlayClick}>
       <div className="modal-content" onClick={(e) => e.stopPropagation()}>
@@ -700,19 +1010,166 @@ function EnlargeModal({
           </div>
           <button onClick={onClose}>閉じる</button>
         </div>
+
+        <div className="modal-toolbar">
+          <div className="modal-tool-group">
+            <button
+              className={`modal-btn ${autoRotate ? 'active' : ''}`}
+              onClick={() => setAutoRotate((v) => !v)}
+            >
+              自動回転
+            </button>
+            <div className="modal-seg">
+              {(
+                [
+                  ['低速', 0.8],
+                  ['普通', 2],
+                  ['高速', 5],
+                ] as const
+              ).map(([label, speed]) => (
+                <button
+                  key={label}
+                  className={rotateSpeed === speed ? 'active' : ''}
+                  onClick={() => setRotateSpeed(speed)}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="modal-tool-group">
+            <span className="modal-tool-label">分解</span>
+            <input
+              type="range"
+              className="modal-slider"
+              min={0}
+              max={1}
+              step={0.01}
+              value={explode}
+              onChange={(e) => setExplode(parseFloat(e.target.value))}
+              title={model && model.partCount <= 1 ? '単一パーツのため分解できません' : '分解表示'}
+            />
+          </div>
+
+          <button
+            className={`modal-btn ${showGrid ? 'active' : ''}`}
+            onClick={() => setShowGrid((v) => !v)}
+          >
+            グリッド
+          </button>
+
+          <div className="modal-seg">
+            {(
+              [
+                ['original', '元の色'],
+                ['single', '単色'],
+                ['hologram', 'ホログラム'],
+              ] as const
+            ).map(([mode, label]) => (
+              <button
+                key={mode}
+                className={displayMode === mode ? 'active' : ''}
+                onClick={() => setDisplayMode(mode)}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+
+          <div className="modal-tool-group">
+            <div className="modal-seg">
+              <button
+                className={rotation[0] === 0 && rotation[2] === 0 ? 'active' : ''}
+                onClick={() => setRotation([0, 0, 0])}
+              >
+                Y-up
+              </button>
+              <button
+                className={rotation[0] !== 0 ? 'active' : ''}
+                onClick={() => setRotation([-Math.PI / 2, 0, 0])}
+              >
+                Z-up
+              </button>
+            </div>
+            <button className="modal-btn" onClick={handleAutoOrient}>
+              自動正立
+            </button>
+          </div>
+
+          <div className="modal-tool-group">
+            <span className="modal-tool-label">背景</span>
+            <div className="color-palette">
+              {MODAL_BG_COLORS.map((c) => (
+                <button
+                  key={c}
+                  className={`color-swatch ${modalBg === c ? 'active' : ''}`}
+                  style={{ backgroundColor: c }}
+                  onClick={() => setModalBg(c)}
+                  title={c}
+                />
+              ))}
+            </div>
+          </div>
+
+          <button
+            className={`modal-btn ${recording ? 'recording' : ''}`}
+            onClick={recording ? stopRecording : startRecording}
+          >
+            {recording ? '■ 録画停止' : '● 録画'}
+          </button>
+        </div>
+
         <div className="modal-canvas-wrap">
-          <Canvas camera={{ position: [0, 0, 50], fov: 50 }}>
-            <color attach="background" args={[bg]} />
+          <Canvas
+            camera={{ position: [0, 0, 50], fov: 50 }}
+            onCreated={({ gl }) => {
+              canvasElRef.current = gl.domElement
+            }}
+          >
+            <color attach="background" args={[modalBg]} />
             <ambientLight intensity={0.5} />
             <directionalLight position={[10, 10, 10]} intensity={0.6} />
             <directionalLight position={[-10, 5, -10]} intensity={0.3} />
             <directionalLight position={[0, -10, 5]} intensity={0.2} />
             <Environment preset="city" />
             <Bounds fit clip observe margin={1.3}>
-              <FittedModel filePath={file.path} color={color} wireframe={wireframe} />
+              <group rotation={rotation}>
+                {model && (
+                  <ModalModel
+                    model={model}
+                    mode={displayMode}
+                    color={color}
+                    wireframe={wireframe}
+                    explode={explode}
+                  />
+                )}
+              </group>
+              <RefitOnChange dep={rotation} />
             </Bounds>
-            <OrbitControls makeDefault />
+            {showGrid && gridInfo && (
+              <gridHelper
+                args={[gridInfo.size, 20, '#888888', '#555555']}
+                position={[0, gridInfo.y, 0]}
+              />
+            )}
+            <OrbitControls makeDefault autoRotate={autoRotate} autoRotateSpeed={rotateSpeed} />
           </Canvas>
+        </div>
+
+        <div className="modal-info">
+          {dims && (
+            <span>
+              寸法: {dims.x.toFixed(1)} × {dims.y.toFixed(1)} × {dims.z.toFixed(1)} mm
+            </span>
+          )}
+          {model && (
+            <>
+              <span>体積: {Math.round(model.volume).toLocaleString('ja-JP')} mm³</span>
+              <span>面数: {model.faceCount.toLocaleString('ja-JP')}</span>
+              <span>パーツ数: {model.partCount}</span>
+            </>
+          )}
         </div>
       </div>
     </div>
