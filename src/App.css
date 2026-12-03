@@ -40,6 +40,13 @@
   margin: 0 4px;
 }
 
+.app-version {
+  color: #aaa;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
 .status {
   color: #ccc;
   font-size: 14px;

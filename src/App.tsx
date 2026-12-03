@@ -6,8 +6,10 @@ import { STLLoader } from 'three/examples/jsm/loaders/STLLoader.js'
 import { PLYLoader } from 'three/examples/jsm/loaders/PLYLoader.js'
 import { OBJLoader } from 'three/examples/jsm/loaders/OBJLoader.js'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import { ThreeMFLoader } from 'three/examples/jsm/loaders/3MFLoader.js'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
+import { version as APP_VERSION } from '../package.json'
 import './App.css'
 
 interface StlFile {
@@ -105,7 +107,10 @@ function loadModelGeometry(filePath: string): Promise<THREE.BufferGeometry> {
       const text = new TextDecoder().decode(arrayBuffer)
       geo = groupToGeometry(new OBJLoader().parse(text))
     } else if (ext === '.glb') {
-      const gltf = await new GLTFLoader().parseAsync(arrayBuffer, '')
+      await MeshoptDecoder.ready
+      const gltfLoader = new GLTFLoader()
+      gltfLoader.setMeshoptDecoder(MeshoptDecoder)
+      const gltf = await gltfLoader.parseAsync(arrayBuffer, '')
       geo = groupToGeometry(gltf.scene)
     } else if (ext === '.3mf') {
       geo = groupToGeometry(new ThreeMFLoader().parse(arrayBuffer))
@@ -758,6 +763,7 @@ function App() {
   return (
     <div className="app-container" onDrop={handleDrop} onDragOver={handleDragOver}>
       <div className="toolbar">
+        <span className="app-version">STL Catalog v{APP_VERSION}</span>
         <button onClick={handleSelectFile} disabled={loading}>
           {loading ? '処理中...' : 'ファイルを選択(RAR/ZIP/3Dモデル)'}
         </button>
