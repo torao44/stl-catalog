@@ -618,7 +618,7 @@ function StlCard({
       <div className="stl-checkbox-wrap" onClick={(e) => e.stopPropagation()}>
         <input type="checkbox" checked={selected} onChange={onToggleSelect} />
       </div>
-      <div className="stl-canvas-wrap" onClick={onEnlarge}>
+      <div className="stl-canvas-wrap" onDoubleClick={onEnlarge}>
         {thumbnail ? (
           <img src={thumbnail} alt={baseName(file.name)} className="stl-thumbnail-img" />
         ) : (
@@ -653,8 +653,15 @@ function EnlargeModal({
   bg: string
   wireframe: boolean
 }) {
+  // ダブルクリックの2回目が表示直後のオーバーレイに当たって即閉じするのを防ぐ
+  const mountedAt = useRef(Date.now())
+  const handleOverlayClick = () => {
+    if (Date.now() - mountedAt.current < 300) return
+    onClose()
+  }
+
   return (
-    <div className="modal-overlay" onClick={onClose}>
+    <div className="modal-overlay" onClick={handleOverlayClick}>
       <div className="modal-content" onClick={(e) => e.stopPropagation()}>
         <div className="modal-header">
           <span>{file.name}</span>
@@ -729,6 +736,9 @@ function groupFiles(
   return groups
 }
 
+// 前回開いたフォルダを記憶するlocalStorageキー
+const LAST_FOLDER_KEY = 'stl-catalog:last-folder'
+
 function App() {
   const [stlFiles, setStlFiles] = useState<StlFile[]>([])
   const [loading, setLoading] = useState(false)
@@ -789,8 +799,31 @@ function App() {
   const handleSelectFolder = async () => {
     const sourcePath = await window.stlViewerAPI.selectSourceFolder()
     if (!sourcePath) return
+    // 次回起動時の自動読み込み用にフォルダパスを記憶する
+    try {
+      localStorage.setItem(LAST_FOLDER_KEY, sourcePath)
+    } catch {
+      // 保存できなくても読み込みは続行する
+    }
     await processSourcePath(sourcePath)
   }
+
+  // 起動時: 前回開いたフォルダがあれば自動で読み込む(失敗時は通常起動のまま)
+  const initialLoadDone = useRef(false)
+  useEffect(() => {
+    if (initialLoadDone.current) return
+    initialLoadDone.current = true
+    let saved: string | null = null
+    try {
+      saved = localStorage.getItem(LAST_FOLDER_KEY)
+    } catch {
+      saved = null
+    }
+    if (saved) {
+      processSourcePath(saved).catch(() => {})
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   const handleDrop = async (e: React.DragEvent<HTMLDivElement>) => {
     e.preventDefault()
