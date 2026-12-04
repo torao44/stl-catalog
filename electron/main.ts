@@ -77,11 +77,18 @@ function scanFolderForStl(rootPath: string): { name: string; path: string; size:
     const entries = fs.readdirSync(dir, { withFileTypes: true })
     for (const entry of entries) {
       const fullPath = path.join(dir, entry.name)
-      if (entry.isDirectory()) {
+      // Dirent の種別は OneDrive のプレースホルダーやシンボリックリンクでは
+      // isFile() が false になることがあるため、statSync（リンク先を辿る）で判定する
+      let stat: fs.Stats
+      try {
+        stat = fs.statSync(fullPath)
+      } catch {
+        continue
+      }
+      if (stat.isDirectory()) {
         walk(fullPath)
-      } else if (entry.isFile() && isModelFile(entry.name)) {
+      } else if (stat.isFile() && isModelFile(entry.name)) {
         const rel = toPosix(path.relative(rootPath, fullPath))
-        const stat = fs.statSync(fullPath)
         results.push({ name: rel, path: fullPath, size: stat.size, mtime: stat.mtimeMs })
       }
     }
