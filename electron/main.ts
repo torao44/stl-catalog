@@ -293,6 +293,25 @@ function setupAutoUpdater() {
   if (!app.isPackaged) return
 
   autoUpdater.autoDownload = false
+  // 差分(blockmap)ダウンロードで 0% のまま詰まる環境があるため、常にフルダウンロードにする
+  autoUpdater.disableDifferentialDownload = true
+
+  // 更新まわりのログを userData/update.log に追記する(失敗しても本体に影響させない)
+  const updateLogPath = path.join(app.getPath('userData'), 'update.log')
+  const writeUpdateLog = (level: string, message: unknown) => {
+    try {
+      const text =
+        message instanceof Error ? (message.stack ?? message.message) : String(message)
+      fs.appendFileSync(updateLogPath, `[${new Date().toISOString()}] [${level}] ${text}\n`)
+    } catch {
+      // ログ書き込みの失敗は無視する
+    }
+  }
+  autoUpdater.logger = {
+    info: (message: unknown) => writeUpdateLog('info', message),
+    warn: (message: unknown) => writeUpdateLog('warn', message),
+    error: (message: unknown) => writeUpdateLog('error', message),
+  }
 
   autoUpdater.on('update-available', (info) => {
     win?.webContents.send('update-available', info.version)
@@ -304,8 +323,10 @@ function setupAutoUpdater() {
     win?.webContents.send('update-downloaded')
   })
   autoUpdater.on('error', (err) => {
-    // 更新確認の失敗はアプリ動作に影響させない(ログのみ)
+    // ログに残したうえで renderer にも伝え、バナーで失敗を表示できるようにする
     console.error('autoUpdater error:', err)
+    writeUpdateLog('error', err)
+    win?.webContents.send('update-error', err instanceof Error ? err.message : String(err))
   })
 
   // renderer がリスナー登録を終えてから届くよう少し遅らせて確認する

@@ -50,6 +50,9 @@ contextBridge.exposeInMainWorld('stlViewerAPI', {
   onUpdateProgress: (cb: (percent: number) => void): void => {
     ipcRenderer.on('update-progress', (_event, percent: number) => cb(percent))
   },
+  onUpdateError: (cb: (message: string) => void): void => {
+    ipcRenderer.on('update-error', (_event, message: string) => cb(message))
+  },
   downloadUpdate: (): Promise<void> => ipcRenderer.invoke('download-update'),
   installUpdate: (): Promise<void> => ipcRenderer.invoke('install-update'),
 })

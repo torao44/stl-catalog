@@ -20,6 +20,7 @@ declare global {
       onUpdateAvailable: (cb: (version: string) => void) => void
       onUpdateDownloaded: (cb: () => void) => void
       onUpdateProgress: (cb: (percent: number) => void) => void
+      onUpdateError: (cb: (message: string) => void) => void
       downloadUpdate: () => Promise<void>
       installUpdate: () => Promise<void>
     }

@@ -1388,9 +1388,9 @@ function App() {
 
   // --- 自動アップデートのバナー状態 ---
   const [updateVersion, setUpdateVersion] = useState<string | null>(null)
-  const [updateState, setUpdateState] = useState<'available' | 'downloading' | 'downloaded'>(
-    'available'
-  )
+  const [updateState, setUpdateState] = useState<
+    'available' | 'downloading' | 'downloaded' | 'error'
+  >('available')
   const [updateProgress, setUpdateProgress] = useState(0)
   const [updateDismissed, setUpdateDismissed] = useState(false)
 
@@ -1405,6 +1405,9 @@ function App() {
     })
     window.stlViewerAPI.onUpdateDownloaded(() => {
       setUpdateState('downloaded')
+    })
+    window.stlViewerAPI.onUpdateError(() => {
+      setUpdateState('error')
     })
   }, [])
 
@@ -1574,6 +1577,13 @@ function App() {
             <span className="update-banner-text">
               アップデートをダウンロード中... {updateProgress}%
             </span>
+          ) : updateState === 'error' ? (
+            <>
+              <span className="update-banner-text">
+                ダウンロードに失敗しました（もう一度試すか、Releaseページから手動で更新できます）
+              </span>
+              <button onClick={handleDownloadUpdate}>再試行</button>
+            </>
           ) : (
             <>
               <span className="update-banner-text">
