@@ -909,6 +909,15 @@ function EnlargeModal({
     onClose()
   }
 
+  // キャンバス全面表示のため背景クリックで閉じられる余白が無いので、Escキーでも閉じられるようにする
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose()
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [onClose])
+
   const { model } = useLoadedModel(file.path)
   const [autoRotate, setAutoRotate] = useState(false)
   const [rotateSpeed, setRotateSpeed] = useState(2)
@@ -1611,26 +1620,26 @@ function App() {
           </button>
         </div>
       )}
-      <div className="toolbar">
-        <span className="app-version">STL Catalog v{APP_VERSION}</span>
-        <button
-          className={sidebarVisible ? 'toggle-btn active' : 'toggle-btn'}
-          onClick={toggleSidebar}
-          title="フォルダツリーの表示/非表示"
-        >
-          フォルダツリー
-        </button>
-        <button onClick={handleSelectFile} disabled={loading}>
-          {loading ? '処理中...' : 'ファイルを選択(RAR/ZIP/3Dモデル)'}
-        </button>
-        <button onClick={handleSelectFolder} disabled={loading}>
-          フォルダを選択
-        </button>
+      <div className="header-row">
+        <div className="cluster cluster-main">
+          <span className="app-version">STL Catalog v{APP_VERSION}</span>
+          <button
+            className={sidebarVisible ? 'toggle-btn active' : 'toggle-btn'}
+            onClick={toggleSidebar}
+            title="フォルダツリーの表示/非表示"
+          >
+            フォルダツリー
+          </button>
+          <button onClick={handleSelectFile} disabled={loading}>
+            {loading ? '処理中...' : 'ファイルを選択(RAR/ZIP/3Dモデル)'}
+          </button>
+          <button onClick={handleSelectFolder} disabled={loading}>
+            フォルダを選択
+          </button>
+        </div>
 
         {stlFiles.length > 0 && (
-          <>
-            <div className="toolbar-divider" />
-
+          <div className="cluster cluster-view">
             <input
               type="text"
               className="search-input"
@@ -1650,8 +1659,6 @@ function App() {
               <option value="size-desc">サイズ(大きい順)</option>
               <option value="folder">フォルダ階層</option>
             </select>
-
-            <div className="toolbar-divider" />
 
             <div className="size-toggle">
               <button
@@ -1686,9 +1693,13 @@ function App() {
                 />
               ))}
             </div>
+          </div>
+        )}
+      </div>
 
-            <div className="toolbar-divider" />
-
+      {stlFiles.length > 0 && (
+        <div className="selection-row">
+          <div className="cluster cluster-selection">
             <button onClick={selectAll}>全選択</button>
             <button onClick={clearSelection}>選択解除</button>
             <button
@@ -1701,9 +1712,9 @@ function App() {
             <button onClick={handleClearCache} title="サムネイルキャッシュを削除">
               キャッシュ削除
             </button>
-          </>
-        )}
-      </div>
+          </div>
+        </div>
+      )}
 
       <div className="app-body">
         {sidebarVisible && (
@@ -1734,12 +1745,12 @@ function App() {
       </div>
 
       <div className="status-bar">
-        <span className="status">{statusMessage}</span>
         {currentSource && (
           <span className="current-source" title={currentSource}>
             📂 {getSourceBaseName(currentSource)}
           </span>
         )}
+        <span className="status">{statusMessage}</span>
         {stlFiles.length > 0 && (
           <span className="selection-count">{selected.size}個選択中</span>
         )}

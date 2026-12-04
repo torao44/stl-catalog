@@ -1,7 +1,7 @@
 /* ============================================================
-   STL Catalog — HoloForge系テーマ v2(浮遊パネル構成)
-   藍黒の空間(淡いシアンのグロー+薄いグリッド)の上に
-   半透明ガラスパネルを浮かせるレイアウト
+   STL Catalog — HoloForge系テーマ v3(舞台+浮遊クラスター構成)
+   藍黒の「舞台」の上に、ツールバー帯を廃した浮遊クラスター、
+   背景に直接浮かぶカード、ピル型ステータスバーを配置する
    ============================================================ */
 :root {
   --holo-bg: #050b14;
@@ -14,9 +14,9 @@
   --holo-text: #e6f4f8;
   --holo-text-dim: #8fb3c7;
   --holo-text-faint: #5b7d92;
-  --holo-glow: 0 0 0 1px rgba(34, 211, 238, 0.55), 0 0 14px rgba(34, 211, 238, 0.35);
-  --holo-glow-soft: 0 0 10px rgba(34, 211, 238, 0.22);
-  --holo-panel-shadow: 0 10px 30px rgba(0, 0, 0, 0.45), 0 0 18px rgba(34, 211, 238, 0.06);
+  --holo-glow: 0 0 0 1px rgba(34, 211, 238, 0.6), 0 0 18px rgba(34, 211, 238, 0.45);
+  --holo-glow-soft: 0 0 12px rgba(34, 211, 238, 0.28);
+  --holo-panel-shadow: 0 12px 32px rgba(0, 0, 0, 0.5), 0 0 20px rgba(34, 211, 238, 0.07);
   --holo-radius: 14px;
 }
 
@@ -44,44 +44,59 @@
   background: #0e7490;
 }
 
-/* ---------- 全体: 藍黒の空間 + 浮遊パネル ---------- */
+/* ---------- 全体: 藍黒の「舞台」(グロー+グリッドが常時見える) ---------- */
 .app-container {
   width: 100vw;
   height: 100vh;
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  padding: 12px;
+  gap: 16px;
+  padding: 18px;
   color: var(--holo-text);
   background:
-    radial-gradient(1200px 520px at 78% -10%, rgba(34, 211, 238, 0.09), transparent 60%),
+    radial-gradient(1100px 640px at 50% 38%, rgba(34, 211, 238, 0.13), transparent 62%),
     radial-gradient(900px 620px at 8% 112%, rgba(34, 211, 238, 0.05), transparent 60%),
-    linear-gradient(rgba(34, 211, 238, 0.045) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(34, 211, 238, 0.045) 1px, transparent 1px),
+    linear-gradient(rgba(34, 211, 238, 0.07) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(34, 211, 238, 0.07) 1px, transparent 1px),
     var(--holo-bg);
-  background-size: auto, auto, 44px 44px, 44px 44px, auto;
+  background-size: auto, auto, 40px 40px, 40px 40px, auto;
 }
 
-/* ---------- ツールバー(浮遊ガラスパネル) ---------- */
-.toolbar {
+/* ---------- ヘッダー: 左右に分かれた浮遊クラスター(間は背景が抜ける) ---------- */
+.header-row {
   flex-shrink: 0;
-  padding: 12px 16px;
   display: flex;
-  align-items: center;
-  gap: 12px;
-  flex-wrap: wrap;
-  background: linear-gradient(180deg, rgba(13, 29, 46, 0.88), rgba(8, 18, 30, 0.86));
-  backdrop-filter: blur(10px);
-  color: var(--holo-text);
-  border: 1px solid var(--holo-border);
-  border-radius: var(--holo-radius);
-  box-shadow: var(--holo-panel-shadow);
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
   position: relative;
   z-index: 5;
 }
 
-.toolbar button {
+.selection-row {
+  flex-shrink: 0;
+  display: flex;
+  position: relative;
+  z-index: 5;
+  margin-top: -6px;
+}
+
+.cluster {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 10px 14px;
+  background: linear-gradient(180deg, rgba(13, 29, 46, 0.88), rgba(8, 18, 30, 0.86));
+  backdrop-filter: blur(12px);
+  color: var(--holo-text);
+  border: 1px solid var(--holo-border);
+  border-radius: var(--holo-radius);
+  box-shadow: var(--holo-panel-shadow);
+}
+
+.cluster button {
   padding: 8px 16px;
   cursor: pointer;
   border: 1px solid rgba(34, 211, 238, 0.28);
@@ -91,13 +106,13 @@
   transition: background 0.15s, border-color 0.15s, box-shadow 0.15s;
 }
 
-.toolbar button:hover:not(:disabled) {
+.cluster button:hover:not(:disabled) {
   background: rgba(34, 211, 238, 0.14);
   border-color: var(--holo-border-strong);
   box-shadow: var(--holo-glow-soft);
 }
 
-.toolbar button:focus-visible,
+.cluster button:focus-visible,
 .modal-close-btn:focus-visible,
 .modal-btn:focus-visible,
 .modal-seg button:focus-visible {
@@ -105,25 +120,19 @@
   outline-offset: 1px;
 }
 
-.toolbar button:disabled {
+.cluster button:disabled {
   opacity: 0.45;
   cursor: not-allowed;
 }
 
-.toolbar-divider {
-  width: 1px;
-  height: 26px;
-  background: linear-gradient(180deg, transparent, rgba(34, 211, 238, 0.4), transparent);
-  margin: 0 2px;
-}
-
 .app-version {
   color: var(--holo-accent-soft);
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 700;
   letter-spacing: 1.5px;
   white-space: nowrap;
-  text-shadow: 0 0 12px rgba(34, 211, 238, 0.55);
+  text-shadow: 0 0 14px rgba(34, 211, 238, 0.6);
+  padding-right: 4px;
 }
 
 .size-toggle {
@@ -212,11 +221,11 @@
   box-shadow: 0 0 0 1px var(--holo-accent), 0 0 10px rgba(34, 211, 238, 0.5);
 }
 
-/* ---------- メインエリア(サイドバー+グリッドの浮遊パネル) ---------- */
+/* ---------- メインエリア(サイドバー+グリッド。グリッド側にパネルは敷かない) ---------- */
 .app-body {
   flex: 1;
   display: flex;
-  gap: 12px;
+  gap: 16px;
   min-height: 0;
 }
 
@@ -224,67 +233,59 @@
   flex: 1;
   min-width: 0;
   overflow-y: auto;
-  background: var(--holo-panel);
-  backdrop-filter: blur(10px);
-  border: 1px solid var(--holo-border);
-  border-radius: var(--holo-radius);
-  box-shadow: var(--holo-panel-shadow);
-  padding-bottom: 10px;
+  padding: 2px 4px 6px;
 }
 
 .folder-header {
-  padding: 14px 20px 8px;
+  padding: 12px 8px 10px;
   color: var(--holo-accent-soft);
-  font-size: 13px;
+  font-size: 13.5px;
   font-weight: bold;
   letter-spacing: 0.8px;
-  border-bottom: 1px solid rgba(34, 211, 238, 0.14);
-  margin: 6px 0 2px;
-  text-shadow: 0 0 10px rgba(34, 211, 238, 0.3);
+  border-bottom: 1px solid rgba(34, 211, 238, 0.16);
+  margin: 4px 0 6px;
+  text-shadow: 0 0 10px rgba(34, 211, 238, 0.35);
 }
 
 .stl-grid {
   display: grid;
-  gap: 18px;
-  padding: 20px;
+  gap: 22px;
+  padding: 10px 4px 18px;
   align-content: start;
 }
 
 .stl-grid.small {
-  grid-template-columns: repeat(auto-fill, 160px);
-  grid-auto-rows: 230px;
-  justify-content: start;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
 }
 
 .stl-grid.large {
-  grid-template-columns: repeat(auto-fill, 300px);
-  grid-auto-rows: 370px;
-  justify-content: start;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
 }
 
-/* ---------- カード(標本スタイル: 名前/メタはサムネイル下部の帯に重ねる) ---------- */
+/* ---------- カード(背景の上に直接浮かぶ標本スタイル) ---------- */
 .stl-card {
   position: relative;
-  background: linear-gradient(180deg, rgba(17, 36, 54, 0.9), rgba(9, 20, 33, 0.92));
-  border-radius: 12px;
+  background: linear-gradient(180deg, rgba(17, 36, 54, 0.92), rgba(9, 20, 33, 0.94));
+  border-radius: 14px;
   overflow: hidden;
   display: flex;
   flex-direction: column;
-  border: 1px solid rgba(34, 211, 238, 0.16);
+  border: 1px solid rgba(34, 211, 238, 0.28);
   width: 100%;
-  height: 100%;
+  aspect-ratio: 4 / 5;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.4);
   transition: border-color 0.18s, box-shadow 0.18s, transform 0.18s;
 }
 
 .stl-card:hover {
-  border-color: rgba(34, 211, 238, 0.55);
-  box-shadow: var(--holo-glow-soft), 0 8px 22px rgba(0, 0, 0, 0.45);
-  transform: translateY(-2px);
+  border-color: rgba(34, 211, 238, 0.85);
+  box-shadow: var(--holo-glow), 0 16px 30px rgba(0, 0, 0, 0.5);
+  transform: translateY(-4px);
 }
 
 .stl-card.selected {
   border-color: var(--holo-accent);
-  box-shadow: var(--holo-glow);
+  box-shadow: var(--holo-glow), 0 10px 24px rgba(0, 0, 0, 0.45);
 }
 
 .stl-checkbox-wrap {
@@ -292,11 +293,19 @@
   top: 9px;
   left: 9px;
   z-index: 2;
+  display: flex;
+  padding: 4px;
+  background: rgba(6, 16, 27, 0.72);
+  backdrop-filter: blur(6px);
+  border: 1px solid rgba(34, 211, 238, 0.35);
+  border-radius: 8px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
 }
 
 .stl-checkbox-wrap input {
-  width: 18px;
-  height: 18px;
+  width: 17px;
+  height: 17px;
+  margin: 0;
   cursor: pointer;
   accent-color: var(--holo-accent);
 }
@@ -316,7 +325,7 @@
   align-items: center;
   justify-content: center;
   color: var(--holo-text-faint);
-  font-size: 11px;
+  font-size: 12px;
   background: repeating-linear-gradient(
     45deg,
     #0a1a2a,
@@ -340,53 +349,54 @@
   left: 0;
   right: 0;
   bottom: 0;
-  padding: 22px 10px 7px;
+  padding: 30px 12px 10px;
   background: linear-gradient(
     180deg,
     transparent,
-    rgba(3, 10, 18, 0.82) 42%,
-    rgba(3, 10, 18, 0.96)
+    rgba(2, 8, 15, 0.88) 45%,
+    rgba(2, 8, 15, 0.98)
   );
   pointer-events: none;
 }
 
 .stl-name {
   color: #eafcff;
-  font-size: 12.5px;
-  font-weight: 600;
+  font-size: 14px;
+  font-weight: 700;
   letter-spacing: 0.2px;
   word-break: break-all;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.8);
+  text-shadow: 0 1px 5px rgba(0, 0, 0, 0.9);
 }
 
 .stl-meta {
-  margin-top: 1px;
-  color: #8fc3d8;
-  font-size: 10px;
+  margin-top: 2px;
+  color: #9fd3e8;
+  font-size: 11.5px;
   letter-spacing: 0.3px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.8);
+  text-shadow: 0 1px 5px rgba(0, 0, 0, 0.9);
 }
 
-/* ---------- 下部ステータスバー(浮遊バー) ---------- */
+/* ---------- 下部ステータスバー(中央寄せの浮遊ピル) ---------- */
 .status-bar {
   flex-shrink: 0;
+  align-self: center;
   display: flex;
   align-items: center;
   gap: 16px;
-  padding: 8px 16px;
-  background: linear-gradient(180deg, rgba(13, 29, 46, 0.85), rgba(8, 18, 30, 0.85));
-  backdrop-filter: blur(10px);
+  max-width: 94%;
+  padding: 9px 24px;
+  background: linear-gradient(180deg, rgba(13, 29, 46, 0.88), rgba(8, 18, 30, 0.88));
+  backdrop-filter: blur(12px);
   border: 1px solid var(--holo-border);
-  border-radius: 12px;
+  border-radius: 999px;
   box-shadow: var(--holo-panel-shadow);
   font-size: 13px;
-  min-height: 20px;
 }
 
 .status {
@@ -399,10 +409,10 @@
 .current-source {
   color: #7dd3fc;
   font-size: 12.5px;
-  padding: 3px 10px;
+  padding: 3px 12px;
   background: rgba(34, 211, 238, 0.08);
   border: 1px solid rgba(34, 211, 238, 0.25);
-  border-radius: 6px;
+  border-radius: 999px;
   max-width: 320px;
   white-space: nowrap;
   overflow: hidden;
@@ -410,35 +420,27 @@
 }
 
 .selection-count {
-  margin-left: auto;
   color: var(--holo-accent-soft);
   white-space: nowrap;
 }
 
-/* ---------- 拡大表示モーダル(没入型: キャンバス全面+浮遊チップ/パネル) ---------- */
+/* ---------- 拡大表示モーダル(完全没入: キャンバス全面+浮遊チップ/ドック) ---------- */
 .modal-overlay {
   position: fixed;
   top: 0;
   left: 0;
   right: 0;
   bottom: 0;
-  background: rgba(2, 6, 12, 0.84);
-  backdrop-filter: blur(3px);
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  background: #050d16;
   z-index: 100;
 }
 
 .modal-content {
   position: relative;
   background: #050d16;
-  border: 1px solid rgba(34, 211, 238, 0.35);
-  border-radius: 16px;
-  width: calc(100vw - 28px);
-  height: calc(100vh - 28px);
+  width: 100vw;
+  height: 100vh;
   overflow: hidden;
-  box-shadow: 0 0 0 1px rgba(34, 211, 238, 0.12), 0 0 44px rgba(34, 211, 238, 0.18), 0 24px 60px rgba(0, 0, 0, 0.6);
 }
 
 .modal-canvas-wrap {
@@ -450,18 +452,18 @@
 /* ファイル名チップ(左上) */
 .modal-title-chip {
   position: absolute;
-  top: 14px;
-  left: 14px;
+  top: 16px;
+  left: 16px;
   z-index: 3;
   max-width: 52vw;
-  padding: 8px 14px;
+  padding: 9px 16px;
   background: rgba(8, 20, 34, 0.78);
   backdrop-filter: blur(8px);
   border: 1px solid var(--holo-border);
-  border-radius: 10px;
+  border-radius: 999px;
   box-shadow: var(--holo-glow-soft);
   color: var(--holo-text);
-  font-size: 13.5px;
+  font-size: 14px;
   font-weight: 600;
   letter-spacing: 0.3px;
   white-space: nowrap;
@@ -472,11 +474,11 @@
 /* 閉じるボタン(右上) */
 .modal-close-btn {
   position: absolute;
-  top: 14px;
-  right: 14px;
+  top: 16px;
+  right: 16px;
   z-index: 3;
-  width: 36px;
-  height: 36px;
+  width: 38px;
+  height: 38px;
   padding: 0;
   display: flex;
   align-items: center;
@@ -501,27 +503,27 @@
 /* 情報チップ(左上・タイトルチップの下) */
 .modal-info-chip {
   position: absolute;
-  top: 62px;
-  left: 14px;
+  top: 66px;
+  left: 16px;
   z-index: 3;
   display: flex;
   flex-wrap: wrap;
   gap: 3px 16px;
   max-width: 60vw;
-  padding: 7px 12px;
+  padding: 8px 14px;
   background: rgba(8, 20, 34, 0.72);
   backdrop-filter: blur(8px);
   border: 1px solid rgba(34, 211, 238, 0.18);
-  border-radius: 10px;
+  border-radius: 12px;
   color: #a8c9d9;
   font-size: 12px;
 }
 
-/* 操作パネル(下部中央の浮遊ガラスパネル) */
+/* 操作ドック(下部中央の浮遊ガラスパネル) */
 .modal-control-panel {
   position: absolute;
   left: 50%;
-  bottom: 14px;
+  bottom: 18px;
   transform: translateX(-50%);
   z-index: 3;
   display: flex;
@@ -529,12 +531,12 @@
   justify-content: center;
   align-items: center;
   gap: 9px 18px;
-  max-width: calc(100% - 28px);
-  padding: 10px 16px;
-  background: rgba(8, 20, 34, 0.82);
-  backdrop-filter: blur(10px);
+  max-width: calc(100% - 36px);
+  padding: 12px 20px;
+  background: rgba(8, 20, 34, 0.85);
+  backdrop-filter: blur(12px);
   border: 1px solid var(--holo-border);
-  border-radius: var(--holo-radius);
+  border-radius: 22px;
   box-shadow: var(--holo-panel-shadow);
   color: #cfeef8;
   font-size: 12px;
@@ -644,23 +646,24 @@
   box-shadow: 0 0 0 1px var(--holo-accent), 0 0 10px rgba(34, 211, 238, 0.5);
 }
 
-/* ---------- 左サイドバー(フォルダツリー: 浮遊パネル) ---------- */
+/* ---------- 左サイドバー(フォルダツリー: 浮遊パネル+右端グロー縁) ---------- */
 .sidebar {
-  width: 244px;
+  width: 252px;
   flex-shrink: 0;
   display: flex;
   flex-direction: column;
   background: linear-gradient(180deg, rgba(11, 25, 40, 0.88), rgba(7, 15, 26, 0.9));
-  backdrop-filter: blur(10px);
+  backdrop-filter: blur(12px);
   border: 1px solid var(--holo-border);
+  border-right: 1px solid rgba(34, 211, 238, 0.45);
   border-radius: var(--holo-radius);
-  box-shadow: var(--holo-panel-shadow);
+  box-shadow: var(--holo-panel-shadow), inset -3px 0 10px -3px rgba(34, 211, 238, 0.35);
   overflow: hidden;
   min-height: 0;
 }
 
 .sidebar-header {
-  padding: 12px 14px 8px;
+  padding: 13px 16px 9px;
   color: var(--holo-accent-soft);
   font-size: 13px;
   font-weight: bold;
@@ -673,7 +676,7 @@
   flex: 1;
   overflow-y: auto;
   overflow-x: hidden;
-  padding: 8px 6px;
+  padding: 9px 8px;
 }
 
 .tree-row {
@@ -729,24 +732,30 @@
   white-space: nowrap;
 }
 
-/* ---------- 自動アップデートのバナー(浮遊パネル) ---------- */
+/* ---------- 自動アップデートのバナー(上部中央の浮遊ピル) ---------- */
 .update-banner {
-  flex-shrink: 0;
+  position: fixed;
+  top: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 300;
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 10px 16px;
-  background: linear-gradient(90deg, rgba(8, 47, 73, 0.92), rgba(10, 30, 48, 0.92));
-  backdrop-filter: blur(10px);
+  width: max-content;
+  max-width: min(92vw, 780px);
+  padding: 10px 14px 10px 22px;
+  background: linear-gradient(90deg, rgba(8, 47, 73, 0.94), rgba(10, 30, 48, 0.94));
+  backdrop-filter: blur(12px);
   color: #e0f7ff;
   font-size: 14px;
-  border: 1px solid rgba(34, 211, 238, 0.5);
-  border-radius: var(--holo-radius);
-  box-shadow: var(--holo-panel-shadow), 0 2px 16px rgba(34, 211, 238, 0.15);
+  border: 1px solid rgba(34, 211, 238, 0.55);
+  border-radius: 999px;
+  box-shadow: var(--holo-panel-shadow), 0 4px 22px rgba(34, 211, 238, 0.22);
 }
 
 .update-banner-text {
-  flex: 1;
+  flex: 0 1 auto;
 }
 
 .update-banner button {
@@ -755,7 +764,7 @@
   border: 1px solid var(--holo-accent);
   background: rgba(34, 211, 238, 0.18);
   color: #ecfeff;
-  border-radius: 6px;
+  border-radius: 999px;
   white-space: nowrap;
   transition: background 0.15s, box-shadow 0.15s;
 }
