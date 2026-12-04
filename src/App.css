@@ -1,11 +1,12 @@
 /* ============================================================
-   STL Catalog — HoloForge系テーマ
-   暗い藍黒の空間 + シアンの光のライン
+   STL Catalog — HoloForge系テーマ v2(浮遊パネル構成)
+   藍黒の空間(淡いシアンのグロー+薄いグリッド)の上に
+   半透明ガラスパネルを浮かせるレイアウト
    ============================================================ */
 :root {
   --holo-bg: #050b14;
-  --holo-panel: rgba(13, 27, 43, 0.85);
-  --holo-panel-solid: #0a1622;
+  --holo-panel: rgba(13, 27, 43, 0.82);
+  --holo-panel-strong: rgba(10, 22, 36, 0.92);
   --holo-border: rgba(34, 211, 238, 0.22);
   --holo-border-strong: rgba(34, 211, 238, 0.5);
   --holo-accent: #22d3ee;
@@ -15,6 +16,8 @@
   --holo-text-faint: #5b7d92;
   --holo-glow: 0 0 0 1px rgba(34, 211, 238, 0.55), 0 0 14px rgba(34, 211, 238, 0.35);
   --holo-glow-soft: 0 0 10px rgba(34, 211, 238, 0.22);
+  --holo-panel-shadow: 0 10px 30px rgba(0, 0, 0, 0.45), 0 0 18px rgba(34, 211, 238, 0.06);
+  --holo-radius: 14px;
 }
 
 * {
@@ -41,29 +44,39 @@
   background: #0e7490;
 }
 
+/* ---------- 全体: 藍黒の空間 + 浮遊パネル ---------- */
 .app-container {
   width: 100vw;
   height: 100vh;
+  box-sizing: border-box;
   display: flex;
   flex-direction: column;
-  background:
-    radial-gradient(1200px 500px at 75% -10%, rgba(34, 211, 238, 0.07), transparent 60%),
-    var(--holo-bg);
+  gap: 12px;
+  padding: 12px;
   color: var(--holo-text);
+  background:
+    radial-gradient(1200px 520px at 78% -10%, rgba(34, 211, 238, 0.09), transparent 60%),
+    radial-gradient(900px 620px at 8% 112%, rgba(34, 211, 238, 0.05), transparent 60%),
+    linear-gradient(rgba(34, 211, 238, 0.045) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(34, 211, 238, 0.045) 1px, transparent 1px),
+    var(--holo-bg);
+  background-size: auto, auto, 44px 44px, 44px 44px, auto;
 }
 
-/* ---------- ツールバー(ダークガラス) ---------- */
+/* ---------- ツールバー(浮遊ガラスパネル) ---------- */
 .toolbar {
-  padding: 14px 20px;
+  flex-shrink: 0;
+  padding: 12px 16px;
   display: flex;
   align-items: center;
-  gap: 14px;
-  background: linear-gradient(180deg, rgba(12, 28, 44, 0.92), rgba(7, 17, 29, 0.88));
+  gap: 12px;
+  flex-wrap: wrap;
+  background: linear-gradient(180deg, rgba(13, 29, 46, 0.88), rgba(8, 18, 30, 0.86));
   backdrop-filter: blur(10px);
   color: var(--holo-text);
-  flex-wrap: wrap;
-  border-bottom: 1px solid var(--holo-border);
-  box-shadow: 0 1px 18px rgba(34, 211, 238, 0.08);
+  border: 1px solid var(--holo-border);
+  border-radius: var(--holo-radius);
+  box-shadow: var(--holo-panel-shadow);
   position: relative;
   z-index: 5;
 }
@@ -85,7 +98,7 @@
 }
 
 .toolbar button:focus-visible,
-.modal-header button:focus-visible,
+.modal-close-btn:focus-visible,
 .modal-btn:focus-visible,
 .modal-seg button:focus-visible {
   outline: 2px solid rgba(34, 211, 238, 0.65);
@@ -111,30 +124,6 @@
   letter-spacing: 1.5px;
   white-space: nowrap;
   text-shadow: 0 0 12px rgba(34, 211, 238, 0.55);
-}
-
-.status {
-  color: var(--holo-text-dim);
-  font-size: 14px;
-}
-
-.current-source {
-  color: #7dd3fc;
-  font-size: 13px;
-  padding: 4px 10px;
-  background: rgba(34, 211, 238, 0.08);
-  border: 1px solid rgba(34, 211, 238, 0.25);
-  border-radius: 6px;
-  max-width: 300px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.selection-count {
-  color: var(--holo-accent-soft);
-  font-size: 14px;
-  min-width: 80px;
 }
 
 .size-toggle {
@@ -223,19 +212,28 @@
   box-shadow: 0 0 0 1px var(--holo-accent), 0 0 10px rgba(34, 211, 238, 0.5);
 }
 
-/* ---------- メインエリア ---------- */
+/* ---------- メインエリア(サイドバー+グリッドの浮遊パネル) ---------- */
+.app-body {
+  flex: 1;
+  display: flex;
+  gap: 12px;
+  min-height: 0;
+}
+
 .stl-groups {
   flex: 1;
   min-width: 0;
   overflow-y: auto;
-  background:
-    radial-gradient(1000px 480px at 70% -5%, rgba(34, 211, 238, 0.05), transparent 60%),
-    transparent;
+  background: var(--holo-panel);
+  backdrop-filter: blur(10px);
+  border: 1px solid var(--holo-border);
+  border-radius: var(--holo-radius);
+  box-shadow: var(--holo-panel-shadow);
   padding-bottom: 10px;
 }
 
 .folder-header {
-  padding: 14px 22px 8px;
+  padding: 14px 20px 8px;
   color: var(--holo-accent-soft);
   font-size: 13px;
   font-weight: bold;
@@ -264,7 +262,7 @@
   justify-content: start;
 }
 
-/* ---------- カード ---------- */
+/* ---------- カード(標本スタイル: 名前/メタはサムネイル下部の帯に重ねる) ---------- */
 .stl-card {
   position: relative;
   background: linear-gradient(180deg, rgba(17, 36, 54, 0.9), rgba(9, 20, 33, 0.92));
@@ -336,30 +334,88 @@
   display: block;
 }
 
+/* サムネイル下部に重なるグラデーション帯(ファイル名+メタ情報) */
+.stl-caption {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 22px 10px 7px;
+  background: linear-gradient(
+    180deg,
+    transparent,
+    rgba(3, 10, 18, 0.82) 42%,
+    rgba(3, 10, 18, 0.96)
+  );
+  pointer-events: none;
+}
+
 .stl-name {
-  padding: 8px 10px 2px;
   color: #eafcff;
-  font-size: 13px;
+  font-size: 12.5px;
   font-weight: 600;
+  letter-spacing: 0.2px;
   word-break: break-all;
-  text-align: center;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.8);
 }
 
 .stl-meta {
-  padding: 0 10px 8px;
-  color: #7fa6ba;
-  font-size: 10.5px;
+  margin-top: 1px;
+  color: #8fc3d8;
+  font-size: 10px;
   letter-spacing: 0.3px;
-  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.8);
+}
+
+/* ---------- 下部ステータスバー(浮遊バー) ---------- */
+.status-bar {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 8px 16px;
+  background: linear-gradient(180deg, rgba(13, 29, 46, 0.85), rgba(8, 18, 30, 0.85));
+  backdrop-filter: blur(10px);
+  border: 1px solid var(--holo-border);
+  border-radius: 12px;
+  box-shadow: var(--holo-panel-shadow);
+  font-size: 13px;
+  min-height: 20px;
+}
+
+.status {
+  color: var(--holo-text-dim);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-/* ---------- 拡大表示モーダル ---------- */
+.current-source {
+  color: #7dd3fc;
+  font-size: 12.5px;
+  padding: 3px 10px;
+  background: rgba(34, 211, 238, 0.08);
+  border: 1px solid rgba(34, 211, 238, 0.25);
+  border-radius: 6px;
+  max-width: 320px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.selection-count {
+  margin-left: auto;
+  color: var(--holo-accent-soft);
+  white-space: nowrap;
+}
+
+/* ---------- 拡大表示モーダル(没入型: キャンバス全面+浮遊チップ/パネル) ---------- */
 .modal-overlay {
   position: fixed;
   top: 0;
@@ -375,83 +431,111 @@
 }
 
 .modal-content {
-  background: #081422;
+  position: relative;
+  background: #050d16;
   border: 1px solid rgba(34, 211, 238, 0.35);
-  border-radius: 12px;
-  width: 80vw;
-  height: 80vh;
-  display: flex;
-  flex-direction: column;
+  border-radius: 16px;
+  width: calc(100vw - 28px);
+  height: calc(100vh - 28px);
   overflow: hidden;
   box-shadow: 0 0 0 1px rgba(34, 211, 238, 0.12), 0 0 44px rgba(34, 211, 238, 0.18), 0 24px 60px rgba(0, 0, 0, 0.6);
 }
 
-.modal-header {
-  padding: 12px 18px;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  color: var(--holo-text);
-  background: linear-gradient(180deg, rgba(15, 34, 52, 0.95), rgba(10, 24, 39, 0.95));
-  border-bottom: 1px solid var(--holo-border);
-  gap: 12px;
+.modal-canvas-wrap {
+  position: absolute;
+  inset: 0;
+  background: #050d16;
 }
 
-.modal-header button {
-  padding: 6px 14px;
+/* ファイル名チップ(左上) */
+.modal-title-chip {
+  position: absolute;
+  top: 14px;
+  left: 14px;
+  z-index: 3;
+  max-width: 52vw;
+  padding: 8px 14px;
+  background: rgba(8, 20, 34, 0.78);
+  backdrop-filter: blur(8px);
+  border: 1px solid var(--holo-border);
+  border-radius: 10px;
+  box-shadow: var(--holo-glow-soft);
+  color: var(--holo-text);
+  font-size: 13.5px;
+  font-weight: 600;
+  letter-spacing: 0.3px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* 閉じるボタン(右上) */
+.modal-close-btn {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  z-index: 3;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   cursor: pointer;
-  border: 1px solid rgba(34, 211, 238, 0.28);
-  background: rgba(34, 211, 238, 0.06);
+  background: rgba(8, 20, 34, 0.78);
+  backdrop-filter: blur(8px);
+  border: 1px solid rgba(34, 211, 238, 0.35);
+  border-radius: 50%;
   color: #d9f6fd;
-  border-radius: 6px;
+  font-size: 15px;
+  line-height: 1;
   transition: background 0.15s, border-color 0.15s, box-shadow 0.15s;
 }
 
-.modal-header button:hover {
-  background: rgba(34, 211, 238, 0.14);
+.modal-close-btn:hover {
+  background: rgba(34, 211, 238, 0.18);
   border-color: var(--holo-border-strong);
   box-shadow: var(--holo-glow-soft);
 }
 
-.modal-canvas-wrap {
-  flex: 1;
-  background: #050d16;
-}
-
-/* モデル色スウォッチ(機能色はそのまま、枠だけテーマに合わせる) */
-.color-palette {
-  display: flex;
-  gap: 6px;
-}
-
-.color-swatch {
-  width: 22px;
-  height: 22px;
-  border-radius: 50%;
-  border: 2px solid rgba(34, 211, 238, 0.3);
-  cursor: pointer;
-  padding: 0;
-  transition: border-color 0.15s, box-shadow 0.15s;
-}
-
-.color-swatch:hover {
-  border-color: rgba(34, 211, 238, 0.65);
-}
-
-.color-swatch.active {
-  border-color: #ecfeff;
-  box-shadow: 0 0 0 1px var(--holo-accent), 0 0 10px rgba(34, 211, 238, 0.5);
-}
-
-/* モーダルのツールバー */
-.modal-toolbar {
+/* 情報チップ(左上・タイトルチップの下) */
+.modal-info-chip {
+  position: absolute;
+  top: 62px;
+  left: 14px;
+  z-index: 3;
   display: flex;
   flex-wrap: wrap;
+  gap: 3px 16px;
+  max-width: 60vw;
+  padding: 7px 12px;
+  background: rgba(8, 20, 34, 0.72);
+  backdrop-filter: blur(8px);
+  border: 1px solid rgba(34, 211, 238, 0.18);
+  border-radius: 10px;
+  color: #a8c9d9;
+  font-size: 12px;
+}
+
+/* 操作パネル(下部中央の浮遊ガラスパネル) */
+.modal-control-panel {
+  position: absolute;
+  left: 50%;
+  bottom: 14px;
+  transform: translateX(-50%);
+  z-index: 3;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
   align-items: center;
   gap: 9px 18px;
-  padding: 10px 18px;
-  background: rgba(9, 21, 34, 0.95);
-  border-top: 1px solid var(--holo-border);
+  max-width: calc(100% - 28px);
+  padding: 10px 16px;
+  background: rgba(8, 20, 34, 0.82);
+  backdrop-filter: blur(10px);
+  border: 1px solid var(--holo-border);
+  border-radius: var(--holo-radius);
+  box-shadow: var(--holo-panel-shadow);
   color: #cfeef8;
   font-size: 12px;
 }
@@ -535,34 +619,43 @@
   cursor: pointer;
 }
 
-/* モーダルの情報表示 */
-.modal-info {
+/* モデル色/背景色スウォッチ(機能色はそのまま、枠だけテーマに合わせる) */
+.color-palette {
   display: flex;
-  flex-wrap: wrap;
-  gap: 4px 20px;
-  padding: 9px 18px;
-  background: rgba(8, 20, 34, 0.95);
-  border-top: 1px solid rgba(34, 211, 238, 0.14);
-  color: #a8c9d9;
-  font-size: 12px;
-  min-height: 16px;
+  gap: 6px;
 }
 
-/* ---------- サイドバー+メインの横並びレイアウト ---------- */
-.app-body {
-  flex: 1;
-  display: flex;
-  min-height: 0;
+.color-swatch {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 2px solid rgba(34, 211, 238, 0.3);
+  cursor: pointer;
+  padding: 0;
+  transition: border-color 0.15s, box-shadow 0.15s;
 }
 
-/* 左サイドバー(フォルダツリー) */
+.color-swatch:hover {
+  border-color: rgba(34, 211, 238, 0.65);
+}
+
+.color-swatch.active {
+  border-color: #ecfeff;
+  box-shadow: 0 0 0 1px var(--holo-accent), 0 0 10px rgba(34, 211, 238, 0.5);
+}
+
+/* ---------- 左サイドバー(フォルダツリー: 浮遊パネル) ---------- */
 .sidebar {
   width: 244px;
   flex-shrink: 0;
   display: flex;
   flex-direction: column;
-  background: linear-gradient(180deg, rgba(10, 23, 38, 0.9), rgba(6, 14, 24, 0.92));
-  border-right: 1px solid var(--holo-border);
+  background: linear-gradient(180deg, rgba(11, 25, 40, 0.88), rgba(7, 15, 26, 0.9));
+  backdrop-filter: blur(10px);
+  border: 1px solid var(--holo-border);
+  border-radius: var(--holo-radius);
+  box-shadow: var(--holo-panel-shadow);
+  overflow: hidden;
   min-height: 0;
 }
 
@@ -636,17 +729,20 @@
   white-space: nowrap;
 }
 
-/* ---------- 自動アップデートのバナー ---------- */
+/* ---------- 自動アップデートのバナー(浮遊パネル) ---------- */
 .update-banner {
+  flex-shrink: 0;
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 9px 20px;
-  background: linear-gradient(90deg, rgba(8, 47, 73, 0.95), rgba(10, 30, 48, 0.95));
+  padding: 10px 16px;
+  background: linear-gradient(90deg, rgba(8, 47, 73, 0.92), rgba(10, 30, 48, 0.92));
+  backdrop-filter: blur(10px);
   color: #e0f7ff;
   font-size: 14px;
-  border-bottom: 1px solid rgba(34, 211, 238, 0.5);
-  box-shadow: 0 2px 16px rgba(34, 211, 238, 0.15);
+  border: 1px solid rgba(34, 211, 238, 0.5);
+  border-radius: var(--holo-radius);
+  box-shadow: var(--holo-panel-shadow), 0 2px 16px rgba(34, 211, 238, 0.15);
 }
 
 .update-banner-text {

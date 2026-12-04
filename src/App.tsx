@@ -860,14 +860,16 @@ function StlCard({
         ) : (
           <div className="stl-placeholder">{thumbFailed ? '読込失敗' : '読込中...'}</div>
         )}
-      </div>
-      <div className="stl-name" title={file.name}>
-        {baseName(file.name)}
-      </div>
-      <div className="stl-meta">
-        {dims ? `${dims.x.toFixed(1)}×${dims.y.toFixed(1)}×${dims.z.toFixed(1)}mm` : ''}
-        {dims ? ' / ' : ''}
-        {formatSize(file.size)}
+        <div className="stl-caption">
+          <div className="stl-name" title={file.name}>
+            {baseName(file.name)}
+          </div>
+          <div className="stl-meta">
+            {dims ? `${dims.x.toFixed(1)}×${dims.y.toFixed(1)}×${dims.z.toFixed(1)}mm` : ''}
+            {dims ? ' / ' : ''}
+            {formatSize(file.size)}
+          </div>
+        </div>
       </div>
     </div>
   )
@@ -995,23 +997,83 @@ function EnlargeModal({
   return (
     <div className="modal-overlay" onClick={handleOverlayClick}>
       <div className="modal-content" onClick={(e) => e.stopPropagation()}>
-        <div className="modal-header">
-          <span>{file.name}</span>
-          <div className="color-palette">
-            {MODEL_COLORS.map((c) => (
-              <button
-                key={c}
-                className={`color-swatch ${color === c ? 'active' : ''}`}
-                style={{ backgroundColor: c }}
-                onClick={() => onColorChange(c)}
-                title={c}
+        <div className="modal-canvas-wrap">
+          <Canvas
+            camera={{ position: [0, 0, 50], fov: 50 }}
+            onCreated={({ gl }) => {
+              canvasElRef.current = gl.domElement
+            }}
+          >
+            <color attach="background" args={[modalBg]} />
+            <ambientLight intensity={0.5} />
+            <directionalLight position={[10, 10, 10]} intensity={0.6} />
+            <directionalLight position={[-10, 5, -10]} intensity={0.3} />
+            <directionalLight position={[0, -10, 5]} intensity={0.2} />
+            <Environment preset="city" />
+            <Bounds fit clip observe margin={1.3}>
+              <group rotation={rotation}>
+                {model && (
+                  <ModalModel
+                    model={model}
+                    mode={displayMode}
+                    color={color}
+                    wireframe={wireframe}
+                    explode={explode}
+                  />
+                )}
+              </group>
+              <RefitOnChange dep={rotation} />
+            </Bounds>
+            {showGrid && gridInfo && (
+              <gridHelper
+                args={[gridInfo.size, 20, '#888888', '#555555']}
+                position={[0, gridInfo.y, 0]}
               />
-            ))}
-          </div>
-          <button onClick={onClose}>閉じる</button>
+            )}
+            <OrbitControls makeDefault autoRotate={autoRotate} autoRotateSpeed={rotateSpeed} />
+          </Canvas>
         </div>
 
-        <div className="modal-toolbar">
+        <div className="modal-title-chip" title={file.name}>
+          {file.name}
+        </div>
+        <button className="modal-close-btn" onClick={onClose} title="閉じる">
+          ✕
+        </button>
+
+        {(dims || model) && (
+          <div className="modal-info-chip">
+            {dims && (
+              <span>
+                寸法: {dims.x.toFixed(1)} × {dims.y.toFixed(1)} × {dims.z.toFixed(1)} mm
+              </span>
+            )}
+            {model && (
+              <>
+                <span>体積: {Math.round(model.volume).toLocaleString('ja-JP')} mm³</span>
+                <span>面数: {model.faceCount.toLocaleString('ja-JP')}</span>
+                <span>パーツ数: {model.partCount}</span>
+              </>
+            )}
+          </div>
+        )}
+
+        <div className="modal-control-panel">
+          <div className="modal-tool-group">
+            <span className="modal-tool-label">モデル色</span>
+            <div className="color-palette">
+              {MODEL_COLORS.map((c) => (
+                <button
+                  key={c}
+                  className={`color-swatch ${color === c ? 'active' : ''}`}
+                  style={{ backgroundColor: c }}
+                  onClick={() => onColorChange(c)}
+                  title={c}
+                />
+              ))}
+            </div>
+          </div>
+
           <div className="modal-tool-group">
             <button
               className={`modal-btn ${autoRotate ? 'active' : ''}`}
@@ -1118,58 +1180,6 @@ function EnlargeModal({
           >
             {recording ? '■ 録画停止' : '● 録画'}
           </button>
-        </div>
-
-        <div className="modal-canvas-wrap">
-          <Canvas
-            camera={{ position: [0, 0, 50], fov: 50 }}
-            onCreated={({ gl }) => {
-              canvasElRef.current = gl.domElement
-            }}
-          >
-            <color attach="background" args={[modalBg]} />
-            <ambientLight intensity={0.5} />
-            <directionalLight position={[10, 10, 10]} intensity={0.6} />
-            <directionalLight position={[-10, 5, -10]} intensity={0.3} />
-            <directionalLight position={[0, -10, 5]} intensity={0.2} />
-            <Environment preset="city" />
-            <Bounds fit clip observe margin={1.3}>
-              <group rotation={rotation}>
-                {model && (
-                  <ModalModel
-                    model={model}
-                    mode={displayMode}
-                    color={color}
-                    wireframe={wireframe}
-                    explode={explode}
-                  />
-                )}
-              </group>
-              <RefitOnChange dep={rotation} />
-            </Bounds>
-            {showGrid && gridInfo && (
-              <gridHelper
-                args={[gridInfo.size, 20, '#888888', '#555555']}
-                position={[0, gridInfo.y, 0]}
-              />
-            )}
-            <OrbitControls makeDefault autoRotate={autoRotate} autoRotateSpeed={rotateSpeed} />
-          </Canvas>
-        </div>
-
-        <div className="modal-info">
-          {dims && (
-            <span>
-              寸法: {dims.x.toFixed(1)} × {dims.y.toFixed(1)} × {dims.z.toFixed(1)} mm
-            </span>
-          )}
-          {model && (
-            <>
-              <span>体積: {Math.round(model.volume).toLocaleString('ja-JP')} mm³</span>
-              <span>面数: {model.faceCount.toLocaleString('ja-JP')}</span>
-              <span>パーツ数: {model.partCount}</span>
-            </>
-          )}
         </div>
       </div>
     </div>
@@ -1616,12 +1626,6 @@ function App() {
         <button onClick={handleSelectFolder} disabled={loading}>
           フォルダを選択
         </button>
-        <span className="status">{statusMessage}</span>
-        {currentSource && (
-          <span className="current-source" title={currentSource}>
-            📂 {getSourceBaseName(currentSource)}
-          </span>
-        )}
 
         {stlFiles.length > 0 && (
           <>
@@ -1685,7 +1689,6 @@ function App() {
 
             <div className="toolbar-divider" />
 
-            <span className="selection-count">{selected.size}個選択中</span>
             <button onClick={selectAll}>全選択</button>
             <button onClick={clearSelection}>選択解除</button>
             <button
@@ -1728,6 +1731,18 @@ function App() {
           </div>
         ))}
         </div>
+      </div>
+
+      <div className="status-bar">
+        <span className="status">{statusMessage}</span>
+        {currentSource && (
+          <span className="current-source" title={currentSource}>
+            📂 {getSourceBaseName(currentSource)}
+          </span>
+        )}
+        {stlFiles.length > 0 && (
+          <span className="selection-count">{selected.size}個選択中</span>
+        )}
       </div>
 
       {enlargedFile && (
