@@ -1386,6 +1386,34 @@ function App() {
     })
   }
 
+  // --- 自動アップデートのバナー状態 ---
+  const [updateVersion, setUpdateVersion] = useState<string | null>(null)
+  const [updateState, setUpdateState] = useState<'available' | 'downloading' | 'downloaded'>(
+    'available'
+  )
+  const [updateProgress, setUpdateProgress] = useState(0)
+  const [updateDismissed, setUpdateDismissed] = useState(false)
+
+  useEffect(() => {
+    window.stlViewerAPI.onUpdateAvailable((version) => {
+      setUpdateVersion(version)
+      setUpdateState('available')
+      setUpdateDismissed(false)
+    })
+    window.stlViewerAPI.onUpdateProgress((percent) => {
+      setUpdateProgress(percent)
+    })
+    window.stlViewerAPI.onUpdateDownloaded(() => {
+      setUpdateState('downloaded')
+    })
+  }, [])
+
+  const handleDownloadUpdate = () => {
+    setUpdateState('downloading')
+    setUpdateProgress(0)
+    window.stlViewerAPI.downloadUpdate()
+  }
+
   const processSourcePaths = async (sourcePaths: string[], sourceLabel: string | null) => {
     setLoading(true)
     setStatusMessage('処理中...')
@@ -1531,6 +1559,38 @@ function App() {
 
   return (
     <div className="app-container" onDrop={handleDrop} onDragOver={handleDragOver}>
+      {updateVersion && !updateDismissed && (
+        <div className="update-banner">
+          {updateState === 'downloaded' ? (
+            <>
+              <span className="update-banner-text">
+                新しいバージョン v{updateVersion} のダウンロードが完了しました。再起動してインストールしますか？
+              </span>
+              <button onClick={() => window.stlViewerAPI.installUpdate()}>
+                再起動して更新
+              </button>
+            </>
+          ) : updateState === 'downloading' ? (
+            <span className="update-banner-text">
+              アップデートをダウンロード中... {updateProgress}%
+            </span>
+          ) : (
+            <>
+              <span className="update-banner-text">
+                新しいバージョン v{updateVersion} が利用できます
+              </span>
+              <button onClick={handleDownloadUpdate}>ダウンロード</button>
+            </>
+          )}
+          <button
+            className="update-banner-close"
+            onClick={() => setUpdateDismissed(true)}
+            title="閉じる"
+          >
+            ×
+          </button>
+        </div>
+      )}
       <div className="toolbar">
         <span className="app-version">STL Catalog v{APP_VERSION}</span>
         <button

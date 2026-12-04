@@ -17,6 +17,11 @@ declare global {
       clearThumbnailCache: () => Promise<boolean>
       listRoots: () => Promise<{ name: string; path: string }[]>
       listSubdirs: (dirPath: string) => Promise<{ name: string; path: string }[]>
+      onUpdateAvailable: (cb: (version: string) => void) => void
+      onUpdateDownloaded: (cb: () => void) => void
+      onUpdateProgress: (cb: (percent: number) => void) => void
+      downloadUpdate: () => Promise<void>
+      installUpdate: () => Promise<void>
     }
   }
 }

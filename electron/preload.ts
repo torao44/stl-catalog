@@ -41,4 +41,15 @@ contextBridge.exposeInMainWorld('stlViewerAPI', {
   listRoots: (): Promise<{ name: string; path: string }[]> => ipcRenderer.invoke('list-roots'),
   listSubdirs: (dirPath: string): Promise<{ name: string; path: string }[]> =>
     ipcRenderer.invoke('list-subdirs', dirPath),
+  onUpdateAvailable: (cb: (version: string) => void): void => {
+    ipcRenderer.on('update-available', (_event, version: string) => cb(version))
+  },
+  onUpdateDownloaded: (cb: () => void): void => {
+    ipcRenderer.on('update-downloaded', () => cb())
+  },
+  onUpdateProgress: (cb: (percent: number) => void): void => {
+    ipcRenderer.on('update-progress', (_event, percent: number) => cb(percent))
+  },
+  downloadUpdate: (): Promise<void> => ipcRenderer.invoke('download-update'),
+  installUpdate: (): Promise<void> => ipcRenderer.invoke('install-update'),
 })

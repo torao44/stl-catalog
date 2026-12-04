@@ -1,4 +1,5 @@
 import { app, BrowserWindow, ipcMain, dialog } from 'electron'
+import { autoUpdater } from 'electron-updater'
 import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
 import path from 'node:path'
@@ -286,6 +287,47 @@ ipcMain.handle('thumb-cache-clear', async () => {
 
 // --- 追加ここまで ---
 
+// --- 自動アップデート(electron-updater / GitHub Releases) ---
+// パッケージ版でのみ動作させる。ダウンロードは renderer 側のボタン操作で開始する
+function setupAutoUpdater() {
+  if (!app.isPackaged) return
+
+  autoUpdater.autoDownload = false
+
+  autoUpdater.on('update-available', (info) => {
+    win?.webContents.send('update-available', info.version)
+  })
+  autoUpdater.on('download-progress', (progress) => {
+    win?.webContents.send('update-progress', Math.round(progress.percent))
+  })
+  autoUpdater.on('update-downloaded', () => {
+    win?.webContents.send('update-downloaded')
+  })
+  autoUpdater.on('error', (err) => {
+    // 更新確認の失敗はアプリ動作に影響させない(ログのみ)
+    console.error('autoUpdater error:', err)
+  })
+
+  // renderer がリスナー登録を終えてから届くよう少し遅らせて確認する
+  setTimeout(() => {
+    autoUpdater.checkForUpdates().catch((err) => {
+      console.error('checkForUpdates failed:', err)
+    })
+  }, 3000)
+}
+
+ipcMain.handle('download-update', async () => {
+  try {
+    await autoUpdater.downloadUpdate()
+  } catch (err) {
+    console.error('downloadUpdate failed:', err)
+  }
+})
+
+ipcMain.handle('install-update', () => {
+  autoUpdater.quitAndInstall()
+})
+
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') {
     app.quit()
@@ -303,4 +345,5 @@ app.whenReady().then(() => {
   // 前回までのアーカイブ展開一時フォルダを掃除
   fs.rmSync(getExtractBaseDir(), { recursive: true, force: true })
   createWindow()
+  setupAutoUpdater()
 })

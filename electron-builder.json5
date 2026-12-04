@@ -11,6 +11,13 @@
     "dist",
     "dist-electron"
   ],
+  "publish": [
+    {
+      "provider": "github",
+      "owner": "torao44",
+      "repo": "stl-catalog"
+    }
+  ],
   "mac": {
     "target": [
       "dmg"
