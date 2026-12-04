@@ -1,63 +1,130 @@
+/* ============================================================
+   STL Catalog — HoloForge系テーマ
+   暗い藍黒の空間 + シアンの光のライン
+   ============================================================ */
+:root {
+  --holo-bg: #050b14;
+  --holo-panel: rgba(13, 27, 43, 0.85);
+  --holo-panel-solid: #0a1622;
+  --holo-border: rgba(34, 211, 238, 0.22);
+  --holo-border-strong: rgba(34, 211, 238, 0.5);
+  --holo-accent: #22d3ee;
+  --holo-accent-soft: #67e8f9;
+  --holo-text: #e6f4f8;
+  --holo-text-dim: #8fb3c7;
+  --holo-text-faint: #5b7d92;
+  --holo-glow: 0 0 0 1px rgba(34, 211, 238, 0.55), 0 0 14px rgba(34, 211, 238, 0.35);
+  --holo-glow-soft: 0 0 10px rgba(34, 211, 238, 0.22);
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: #155e75 transparent;
+}
+
+::-webkit-scrollbar {
+  width: 9px;
+  height: 9px;
+}
+
+::-webkit-scrollbar-track {
+  background: rgba(5, 11, 20, 0.6);
+}
+
+::-webkit-scrollbar-thumb {
+  background: #164e63;
+  border-radius: 5px;
+  border: 2px solid rgba(5, 11, 20, 0.6);
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #0e7490;
+}
+
 .app-container {
   width: 100vw;
   height: 100vh;
   display: flex;
   flex-direction: column;
+  background:
+    radial-gradient(1200px 500px at 75% -10%, rgba(34, 211, 238, 0.07), transparent 60%),
+    var(--holo-bg);
+  color: var(--holo-text);
 }
 
+/* ---------- ツールバー(ダークガラス) ---------- */
 .toolbar {
-  padding: 12px 20px;
+  padding: 14px 20px;
   display: flex;
   align-items: center;
-  gap: 12px;
-  background: #2a2a2a;
-  color: white;
+  gap: 14px;
+  background: linear-gradient(180deg, rgba(12, 28, 44, 0.92), rgba(7, 17, 29, 0.88));
+  backdrop-filter: blur(10px);
+  color: var(--holo-text);
   flex-wrap: wrap;
+  border-bottom: 1px solid var(--holo-border);
+  box-shadow: 0 1px 18px rgba(34, 211, 238, 0.08);
+  position: relative;
+  z-index: 5;
 }
 
 .toolbar button {
   padding: 8px 16px;
   cursor: pointer;
-  border: 1px solid #555;
-  background: #3a3a3a;
-  color: white;
-  border-radius: 4px;
+  border: 1px solid rgba(34, 211, 238, 0.28);
+  background: rgba(34, 211, 238, 0.06);
+  color: #d9f6fd;
+  border-radius: 6px;
+  transition: background 0.15s, border-color 0.15s, box-shadow 0.15s;
 }
 
 .toolbar button:hover:not(:disabled) {
-  background: #4a4a4a;
+  background: rgba(34, 211, 238, 0.14);
+  border-color: var(--holo-border-strong);
+  box-shadow: var(--holo-glow-soft);
+}
+
+.toolbar button:focus-visible,
+.modal-header button:focus-visible,
+.modal-btn:focus-visible,
+.modal-seg button:focus-visible {
+  outline: 2px solid rgba(34, 211, 238, 0.65);
+  outline-offset: 1px;
 }
 
 .toolbar button:disabled {
-  opacity: 0.5;
+  opacity: 0.45;
   cursor: not-allowed;
 }
 
 .toolbar-divider {
   width: 1px;
-  height: 24px;
-  background: #555;
-  margin: 0 4px;
+  height: 26px;
+  background: linear-gradient(180deg, transparent, rgba(34, 211, 238, 0.4), transparent);
+  margin: 0 2px;
 }
 
 .app-version {
-  color: #aaa;
+  color: var(--holo-accent-soft);
   font-size: 13px;
-  font-weight: 600;
+  font-weight: 700;
+  letter-spacing: 1.5px;
   white-space: nowrap;
+  text-shadow: 0 0 12px rgba(34, 211, 238, 0.55);
 }
 
 .status {
-  color: #ccc;
+  color: var(--holo-text-dim);
   font-size: 14px;
 }
 
 .current-source {
-  color: #9cc4ff;
+  color: #7dd3fc;
   font-size: 13px;
   padding: 4px 10px;
-  background: #1e1e1e;
-  border-radius: 4px;
+  background: rgba(34, 211, 238, 0.08);
+  border: 1px solid rgba(34, 211, 238, 0.25);
+  border-radius: 6px;
   max-width: 300px;
   white-space: nowrap;
   overflow: hidden;
@@ -65,7 +132,7 @@
 }
 
 .selection-count {
-  color: #9cc4ff;
+  color: var(--holo-accent-soft);
   font-size: 14px;
   min-width: 80px;
 }
@@ -75,42 +142,63 @@
   gap: 4px;
 }
 
-.size-toggle button.active {
-  background: #4a90d9;
-  border-color: #4a90d9;
-}
-
+.size-toggle button.active,
 .toggle-btn.active {
-  background: #4a90d9;
-  border-color: #4a90d9;
+  background: rgba(34, 211, 238, 0.2);
+  border-color: var(--holo-accent);
+  color: #ecfeff;
+  box-shadow: var(--holo-glow-soft);
 }
 
 .save-button {
-  background: #2e7d32 !important;
-  border-color: #2e7d32 !important;
+  background: linear-gradient(180deg, #22d3ee, #06b6d4) !important;
+  border-color: #22d3ee !important;
+  color: #04222b !important;
+  font-weight: 700;
+  box-shadow: 0 0 14px rgba(34, 211, 238, 0.35);
 }
 
 .save-button:hover:not(:disabled) {
-  background: #388e3c !important;
+  background: linear-gradient(180deg, #67e8f9, #22d3ee) !important;
+  box-shadow: 0 0 20px rgba(34, 211, 238, 0.55);
 }
 
 .search-input {
-  padding: 7px 10px;
-  border-radius: 4px;
-  border: 1px solid #555;
-  background: #1e1e1e;
-  color: white;
-  min-width: 160px;
+  padding: 8px 12px;
+  border-radius: 6px;
+  border: 1px solid rgba(34, 211, 238, 0.28);
+  background: rgba(4, 13, 22, 0.75);
+  color: var(--holo-text);
+  min-width: 170px;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+
+.search-input::placeholder {
+  color: var(--holo-text-faint);
+}
+
+.search-input:focus {
+  outline: none;
+  border-color: var(--holo-accent);
+  box-shadow: var(--holo-glow-soft);
 }
 
 .sort-select {
-  padding: 7px 10px;
-  border-radius: 4px;
-  border: 1px solid #555;
-  background: #3a3a3a;
-  color: white;
+  padding: 8px 10px;
+  border-radius: 6px;
+  border: 1px solid rgba(34, 211, 238, 0.28);
+  background: rgba(10, 24, 38, 0.9);
+  color: var(--holo-text);
+  accent-color: var(--holo-accent);
 }
 
+.sort-select:focus {
+  outline: none;
+  border-color: var(--holo-accent);
+  box-shadow: var(--holo-glow-soft);
+}
+
+/* 3D表示の背景色スウォッチ(機能色はそのまま、枠だけテーマに合わせる) */
 .bg-palette {
   display: flex;
   gap: 6px;
@@ -119,41 +207,48 @@
 .bg-swatch {
   width: 22px;
   height: 22px;
-  border-radius: 4px;
-  border: 2px solid #555;
+  border-radius: 6px;
+  border: 2px solid rgba(34, 211, 238, 0.3);
   cursor: pointer;
   padding: 0;
+  transition: border-color 0.15s, box-shadow 0.15s;
 }
 
 .bg-swatch:hover {
-  border-color: #999;
+  border-color: rgba(34, 211, 238, 0.65);
 }
 
 .bg-swatch.active {
-  border-color: white;
-  box-shadow: 0 0 0 1px #4a90d9;
+  border-color: #ecfeff;
+  box-shadow: 0 0 0 1px var(--holo-accent), 0 0 10px rgba(34, 211, 238, 0.5);
 }
 
+/* ---------- メインエリア ---------- */
 .stl-groups {
   flex: 1;
   min-width: 0;
   overflow-y: auto;
-  background: #1e1e1e;
+  background:
+    radial-gradient(1000px 480px at 70% -5%, rgba(34, 211, 238, 0.05), transparent 60%),
+    transparent;
+  padding-bottom: 10px;
 }
 
 .folder-header {
-  padding: 10px 20px 6px;
-  color: #9cc4ff;
+  padding: 14px 22px 8px;
+  color: var(--holo-accent-soft);
   font-size: 13px;
   font-weight: bold;
-  border-bottom: 1px solid #333;
-  margin: 4px 0;
+  letter-spacing: 0.8px;
+  border-bottom: 1px solid rgba(34, 211, 238, 0.14);
+  margin: 6px 0 2px;
+  text-shadow: 0 0 10px rgba(34, 211, 238, 0.3);
 }
 
 .stl-grid {
   display: grid;
-  gap: 16px;
-  padding: 16px;
+  gap: 18px;
+  padding: 20px;
   align-content: start;
 }
 
@@ -169,26 +264,35 @@
   justify-content: start;
 }
 
+/* ---------- カード ---------- */
 .stl-card {
   position: relative;
-  background: #2a2a2a;
-  border-radius: 8px;
+  background: linear-gradient(180deg, rgba(17, 36, 54, 0.9), rgba(9, 20, 33, 0.92));
+  border-radius: 12px;
   overflow: hidden;
   display: flex;
   flex-direction: column;
-  border: 2px solid transparent;
+  border: 1px solid rgba(34, 211, 238, 0.16);
   width: 100%;
   height: 100%;
+  transition: border-color 0.18s, box-shadow 0.18s, transform 0.18s;
+}
+
+.stl-card:hover {
+  border-color: rgba(34, 211, 238, 0.55);
+  box-shadow: var(--holo-glow-soft), 0 8px 22px rgba(0, 0, 0, 0.45);
+  transform: translateY(-2px);
 }
 
 .stl-card.selected {
-  border-color: #4a90d9;
+  border-color: var(--holo-accent);
+  box-shadow: var(--holo-glow);
 }
 
 .stl-checkbox-wrap {
   position: absolute;
-  top: 8px;
-  left: 8px;
+  top: 9px;
+  left: 9px;
   z-index: 2;
 }
 
@@ -196,13 +300,14 @@
   width: 18px;
   height: 18px;
   cursor: pointer;
+  accent-color: var(--holo-accent);
 }
 
 .stl-canvas-wrap {
   position: relative;
   flex: 1 1 auto;
   min-height: 0;
-  background: #333;
+  background: #0a1725;
   cursor: pointer;
 }
 
@@ -212,14 +317,14 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  color: #777;
+  color: var(--holo-text-faint);
   font-size: 11px;
   background: repeating-linear-gradient(
     45deg,
-    #2f2f2f,
-    #2f2f2f 10px,
-    #333 10px,
-    #333 20px
+    #0a1a2a,
+    #0a1a2a 10px,
+    #0d2136 10px,
+    #0d2136 20px
   );
 }
 
@@ -227,14 +332,15 @@
   width: 100%;
   height: 100%;
   object-fit: contain;
-  background: #333;
+  background: #0a1725;
   display: block;
 }
 
 .stl-name {
-  padding: 6px 8px 2px;
-  color: white;
-  font-size: 12px;
+  padding: 8px 10px 2px;
+  color: #eafcff;
+  font-size: 13px;
+  font-weight: 600;
   word-break: break-all;
   text-align: center;
   white-space: nowrap;
@@ -243,23 +349,25 @@
 }
 
 .stl-meta {
-  padding: 0 8px 6px;
-  color: #999;
-  font-size: 10px;
+  padding: 0 10px 8px;
+  color: #7fa6ba;
+  font-size: 10.5px;
+  letter-spacing: 0.3px;
   text-align: center;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-/* 拡大表示モーダル */
+/* ---------- 拡大表示モーダル ---------- */
 .modal-overlay {
   position: fixed;
   top: 0;
   left: 0;
   right: 0;
   bottom: 0;
-  background: rgba(0, 0, 0, 0.8);
+  background: rgba(2, 6, 12, 0.84);
+  backdrop-filter: blur(3px);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -267,39 +375,50 @@
 }
 
 .modal-content {
-  background: #2a2a2a;
-  border-radius: 8px;
+  background: #081422;
+  border: 1px solid rgba(34, 211, 238, 0.35);
+  border-radius: 12px;
   width: 80vw;
   height: 80vh;
   display: flex;
   flex-direction: column;
   overflow: hidden;
+  box-shadow: 0 0 0 1px rgba(34, 211, 238, 0.12), 0 0 44px rgba(34, 211, 238, 0.18), 0 24px 60px rgba(0, 0, 0, 0.6);
 }
 
 .modal-header {
-  padding: 12px 16px;
+  padding: 12px 18px;
   display: flex;
   justify-content: space-between;
   align-items: center;
-  color: white;
-  background: #333;
+  color: var(--holo-text);
+  background: linear-gradient(180deg, rgba(15, 34, 52, 0.95), rgba(10, 24, 39, 0.95));
+  border-bottom: 1px solid var(--holo-border);
   gap: 12px;
 }
 
 .modal-header button {
   padding: 6px 14px;
   cursor: pointer;
-  border: 1px solid #555;
-  background: #3a3a3a;
-  color: white;
-  border-radius: 4px;
+  border: 1px solid rgba(34, 211, 238, 0.28);
+  background: rgba(34, 211, 238, 0.06);
+  color: #d9f6fd;
+  border-radius: 6px;
+  transition: background 0.15s, border-color 0.15s, box-shadow 0.15s;
+}
+
+.modal-header button:hover {
+  background: rgba(34, 211, 238, 0.14);
+  border-color: var(--holo-border-strong);
+  box-shadow: var(--holo-glow-soft);
 }
 
 .modal-canvas-wrap {
   flex: 1;
-  background: #1e1e1e;
+  background: #050d16;
 }
 
+/* モデル色スウォッチ(機能色はそのまま、枠だけテーマに合わせる) */
 .color-palette {
   display: flex;
   gap: 6px;
@@ -309,18 +428,19 @@
   width: 22px;
   height: 22px;
   border-radius: 50%;
-  border: 2px solid #555;
+  border: 2px solid rgba(34, 211, 238, 0.3);
   cursor: pointer;
   padding: 0;
+  transition: border-color 0.15s, box-shadow 0.15s;
 }
 
 .color-swatch:hover {
-  border-color: #999;
+  border-color: rgba(34, 211, 238, 0.65);
 }
 
 .color-swatch.active {
-  border-color: white;
-  box-shadow: 0 0 0 1px #4a90d9;
+  border-color: #ecfeff;
+  box-shadow: 0 0 0 1px var(--holo-accent), 0 0 10px rgba(34, 211, 238, 0.5);
 }
 
 /* モーダルのツールバー */
@@ -328,11 +448,11 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px 16px;
-  padding: 8px 16px;
-  background: #2f2f2f;
-  border-top: 1px solid #444;
-  color: #ddd;
+  gap: 9px 18px;
+  padding: 10px 18px;
+  background: rgba(9, 21, 34, 0.95);
+  border-top: 1px solid var(--holo-border);
+  color: #cfeef8;
   font-size: 12px;
 }
 
@@ -343,31 +463,37 @@
 }
 
 .modal-tool-label {
-  color: #aaa;
+  color: var(--holo-text-dim);
 }
 
 .modal-btn {
-  padding: 5px 10px;
+  padding: 5px 11px;
   cursor: pointer;
-  border: 1px solid #555;
-  background: #3a3a3a;
-  color: white;
-  border-radius: 4px;
+  border: 1px solid rgba(34, 211, 238, 0.28);
+  background: rgba(34, 211, 238, 0.06);
+  color: #d9f6fd;
+  border-radius: 6px;
   font-size: 12px;
+  transition: background 0.15s, border-color 0.15s, box-shadow 0.15s;
 }
 
 .modal-btn:hover {
-  border-color: #999;
+  border-color: var(--holo-border-strong);
+  box-shadow: var(--holo-glow-soft);
 }
 
 .modal-btn.active {
-  background: #4a90d9;
-  border-color: #4a90d9;
+  background: rgba(34, 211, 238, 0.22);
+  border-color: var(--holo-accent);
+  color: #ecfeff;
+  box-shadow: var(--holo-glow-soft);
 }
 
 .modal-btn.recording {
   background: #c0392b;
-  border-color: #c0392b;
+  border-color: #e74c3c;
+  color: white;
+  box-shadow: 0 0 12px rgba(231, 76, 60, 0.45);
 }
 
 .modal-seg {
@@ -377,31 +503,35 @@
 .modal-seg button {
   padding: 5px 9px;
   cursor: pointer;
-  border: 1px solid #555;
-  background: #3a3a3a;
-  color: white;
+  border: 1px solid rgba(34, 211, 238, 0.28);
+  background: rgba(34, 211, 238, 0.05);
+  color: #d9f6fd;
   font-size: 12px;
   border-radius: 0;
   margin-left: -1px;
+  transition: background 0.15s, border-color 0.15s;
 }
 
 .modal-seg button:first-child {
-  border-radius: 4px 0 0 4px;
+  border-radius: 6px 0 0 6px;
   margin-left: 0;
 }
 
 .modal-seg button:last-child {
-  border-radius: 0 4px 4px 0;
+  border-radius: 0 6px 6px 0;
 }
 
 .modal-seg button.active {
-  background: #4a90d9;
-  border-color: #4a90d9;
+  background: rgba(34, 211, 238, 0.22);
+  border-color: var(--holo-accent);
+  color: #ecfeff;
+  position: relative;
+  z-index: 1;
 }
 
 .modal-slider {
   width: 110px;
-  accent-color: #4a90d9;
+  accent-color: var(--holo-accent);
   cursor: pointer;
 }
 
@@ -409,16 +539,16 @@
 .modal-info {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px 18px;
-  padding: 8px 16px;
-  background: #333;
-  border-top: 1px solid #444;
-  color: #ccc;
+  gap: 4px 20px;
+  padding: 9px 18px;
+  background: rgba(8, 20, 34, 0.95);
+  border-top: 1px solid rgba(34, 211, 238, 0.14);
+  color: #a8c9d9;
   font-size: 12px;
   min-height: 16px;
 }
 
-/* サイドバー+メインの横並びレイアウト */
+/* ---------- サイドバー+メインの横並びレイアウト ---------- */
 .app-body {
   flex: 1;
   display: flex;
@@ -427,54 +557,61 @@
 
 /* 左サイドバー(フォルダツリー) */
 .sidebar {
-  width: 240px;
+  width: 244px;
   flex-shrink: 0;
   display: flex;
   flex-direction: column;
-  background: #252525;
-  border-right: 1px solid #444;
+  background: linear-gradient(180deg, rgba(10, 23, 38, 0.9), rgba(6, 14, 24, 0.92));
+  border-right: 1px solid var(--holo-border);
   min-height: 0;
 }
 
 .sidebar-header {
-  padding: 10px 12px 6px;
-  color: #9cc4ff;
+  padding: 12px 14px 8px;
+  color: var(--holo-accent-soft);
   font-size: 13px;
   font-weight: bold;
-  border-bottom: 1px solid #333;
+  letter-spacing: 1.2px;
+  border-bottom: 1px solid rgba(34, 211, 238, 0.14);
+  text-shadow: 0 0 10px rgba(34, 211, 238, 0.3);
 }
 
 .sidebar-tree {
   flex: 1;
   overflow-y: auto;
   overflow-x: hidden;
-  padding: 6px 0;
+  padding: 8px 6px;
 }
 
 .tree-row {
   display: flex;
   align-items: center;
-  padding-top: 3px;
-  padding-bottom: 3px;
-  padding-right: 6px;
-  color: #ddd;
+  padding-top: 4px;
+  padding-bottom: 4px;
+  padding-right: 8px;
+  color: #c3dde9;
   font-size: 13px;
+  line-height: 1.45;
   white-space: nowrap;
   cursor: pointer;
   user-select: none;
+  border-radius: 6px;
+  transition: background 0.12s, color 0.12s;
 }
 
 .tree-row:hover {
-  background: #333;
+  background: rgba(34, 211, 238, 0.09);
+  color: #eafcff;
 }
 
 .tree-row.current {
-  background: #4a90d9;
-  color: white;
+  background: linear-gradient(90deg, rgba(34, 211, 238, 0.26), rgba(34, 211, 238, 0.1));
+  color: #ecfeff;
+  box-shadow: inset 3px 0 0 var(--holo-accent), 0 0 10px rgba(34, 211, 238, 0.15);
 }
 
 .tree-row.current .tree-arrow {
-  color: white;
+  color: #a5f3fc;
 }
 
 .tree-arrow {
@@ -482,7 +619,7 @@
   flex-shrink: 0;
   text-align: center;
   font-size: 10px;
-  color: #999;
+  color: var(--holo-text-faint);
   cursor: pointer;
 }
 
@@ -492,22 +629,24 @@
 }
 
 .tree-loading {
-  color: #888;
+  color: var(--holo-text-faint);
   font-size: 12px;
   padding-top: 2px;
   padding-bottom: 2px;
   white-space: nowrap;
 }
-/* --- 自動アップデートのバナー --- */
+
+/* ---------- 自動アップデートのバナー ---------- */
 .update-banner {
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 8px 20px;
-  background: #1d3a5f;
-  color: white;
+  padding: 9px 20px;
+  background: linear-gradient(90deg, rgba(8, 47, 73, 0.95), rgba(10, 30, 48, 0.95));
+  color: #e0f7ff;
   font-size: 14px;
-  border-bottom: 1px solid #4a90d9;
+  border-bottom: 1px solid rgba(34, 211, 238, 0.5);
+  box-shadow: 0 2px 16px rgba(34, 211, 238, 0.15);
 }
 
 .update-banner-text {
@@ -517,27 +656,31 @@
 .update-banner button {
   padding: 6px 14px;
   cursor: pointer;
-  border: 1px solid #4a90d9;
-  background: #4a90d9;
-  color: white;
-  border-radius: 4px;
+  border: 1px solid var(--holo-accent);
+  background: rgba(34, 211, 238, 0.18);
+  color: #ecfeff;
+  border-radius: 6px;
   white-space: nowrap;
+  transition: background 0.15s, box-shadow 0.15s;
 }
 
 .update-banner button:hover {
-  background: #5aa0e9;
+  background: rgba(34, 211, 238, 0.32);
+  box-shadow: var(--holo-glow-soft);
 }
 
 .update-banner .update-banner-close {
   padding: 2px 8px;
   border: none;
   background: transparent;
-  color: #ccc;
+  color: #9fc9da;
   font-size: 16px;
   line-height: 1;
+  box-shadow: none;
 }
 
 .update-banner .update-banner-close:hover {
   background: transparent;
   color: white;
+  box-shadow: none;
 }
