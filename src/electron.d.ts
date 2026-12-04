@@ -15,6 +15,8 @@ declare global {
       getCachedThumbnail: (key: string) => Promise<string | null>
       setCachedThumbnail: (key: string, dataUrl: string) => Promise<boolean>
       clearThumbnailCache: () => Promise<boolean>
+      listRoots: () => Promise<{ name: string; path: string }[]>
+      listSubdirs: (dirPath: string) => Promise<{ name: string; path: string }[]>
     }
   }
 }

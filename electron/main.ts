@@ -164,6 +164,61 @@ ipcMain.handle('process-source', async (_event, sourcePath: string) => {
   return []
 })
 
+// フォルダツリー用: ルート候補(特殊フォルダ+ドライブ)を返す
+ipcMain.handle('list-roots', async () => {
+  const roots: { name: string; path: string }[] = []
+  const specials: { name: string; key: 'home' | 'desktop' | 'documents' | 'downloads' | 'pictures' }[] = [
+    { name: 'ホーム', key: 'home' },
+    { name: 'Desktop', key: 'desktop' },
+    { name: 'ドキュメント', key: 'documents' },
+    { name: 'ダウンロード', key: 'downloads' },
+    { name: 'ピクチャ', key: 'pictures' },
+  ]
+  for (const s of specials) {
+    try {
+      const p = app.getPath(s.key)
+      if (p && fs.existsSync(p)) roots.push({ name: s.name, path: p })
+    } catch {
+      // 取得できない特殊フォルダはスキップ
+    }
+  }
+  if (process.platform === 'win32') {
+    for (let code = 'A'.charCodeAt(0); code <= 'Z'.charCodeAt(0); code++) {
+      const drive = `${String.fromCharCode(code)}:\\`
+      if (fs.existsSync(drive)) roots.push({ name: drive, path: drive })
+    }
+  } else {
+    roots.push({ name: '/', path: '/' })
+  }
+  return roots
+})
+
+// フォルダツリー用: 指定パスのサブフォルダ一覧(名前+フルパス)を返す
+// 判定は Dirent ではなく statSync(リンクを辿る)で行う(scanFolderForStl と同じ方針)
+ipcMain.handle('list-subdirs', async (_event, dirPath: string) => {
+  const results: { name: string; path: string }[] = []
+  let entries: fs.Dirent[]
+  try {
+    entries = fs.readdirSync(dirPath, { withFileTypes: true })
+  } catch {
+    // アクセス不可のフォルダは空一覧を返す
+    return results
+  }
+  for (const entry of entries) {
+    const fullPath = path.join(dirPath, entry.name)
+    try {
+      const stat = fs.statSync(fullPath)
+      if (stat.isDirectory()) {
+        results.push({ name: entry.name, path: fullPath })
+      }
+    } catch {
+      // 辿れないエントリはスキップ
+    }
+  }
+  results.sort((a, b) => a.name.localeCompare(b.name, 'ja'))
+  return results
+})
+
 // 保存先フォルダを選ぶダイアログ
 ipcMain.handle('select-save-folder', async () => {
   const result = await dialog.showOpenDialog({

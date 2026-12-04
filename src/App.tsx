@@ -1217,6 +1217,140 @@ function groupFiles(
 
 // 前回開いたフォルダを記憶するlocalStorageキー
 const LAST_FOLDER_KEY = 'stl-catalog:last-folder'
+// サイドバー(フォルダツリー)の表示状態を記憶するlocalStorageキー
+const SIDEBAR_KEY = 'stl-catalog:sidebar-visible'
+
+// ===== フォルダツリー(左サイドバー) =====
+interface DirEntry {
+  name: string
+  path: string
+}
+
+// ハイライト判定用にパスを正規化する(末尾の区切り文字と大文字小文字を吸収)
+function normalizePathKey(p: string) {
+  return p.replace(/[\\/]+$/, '').toLowerCase()
+}
+
+interface TreeNodeProps {
+  entry: DirEntry
+  depth: number
+  currentPath: string | null
+  onSelectFolder: (path: string) => void
+}
+
+function TreeNode({ entry, depth, currentPath, onSelectFolder }: TreeNodeProps) {
+  const [expanded, setExpanded] = useState(false)
+  const [children, setChildren] = useState<DirEntry[] | null>(null)
+  const [loadingChildren, setLoadingChildren] = useState(false)
+  const loadingRef = useRef(false)
+
+  const isCurrent =
+    currentPath !== null && normalizePathKey(currentPath) === normalizePathKey(entry.path)
+
+  const toggleExpand = async () => {
+    if (expanded) {
+      setExpanded(false)
+      return
+    }
+    setExpanded(true)
+    // 未取得かつ取得中でなければサブフォルダを遅延読み込みする(連打対策にrefで多重実行を防ぐ)
+    if (children !== null || loadingRef.current) return
+    loadingRef.current = true
+    setLoadingChildren(true)
+    try {
+      const dirs = await window.stlViewerAPI.listSubdirs(entry.path)
+      setChildren(dirs)
+    } catch {
+      setChildren([])
+    } finally {
+      loadingRef.current = false
+      setLoadingChildren(false)
+    }
+  }
+
+  return (
+    <div className="tree-node">
+      <div
+        className={`tree-row ${isCurrent ? 'current' : ''}`}
+        style={{ paddingLeft: depth * 14 + 4 }}
+      >
+        <span className="tree-arrow" onClick={toggleExpand}>
+          {expanded ? '▼' : '▶'}
+        </span>
+        <span
+          className="tree-name"
+          title={entry.path}
+          onClick={() => onSelectFolder(entry.path)}
+        >
+          {entry.name}
+        </span>
+      </div>
+      {expanded && (
+        <div className="tree-children">
+          {loadingChildren && (
+            <div
+              className="tree-loading"
+              style={{ paddingLeft: (depth + 1) * 14 + 20 }}
+            >
+              読み込み中...
+            </div>
+          )}
+          {children?.map((child) => (
+            <TreeNode
+              key={child.path}
+              entry={child}
+              depth={depth + 1}
+              currentPath={currentPath}
+              onSelectFolder={onSelectFolder}
+            />
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
+function FolderTree({
+  currentPath,
+  onSelectFolder,
+}: {
+  currentPath: string | null
+  onSelectFolder: (path: string) => void
+}) {
+  const [roots, setRoots] = useState<DirEntry[]>([])
+
+  useEffect(() => {
+    let cancelled = false
+    window.stlViewerAPI
+      .listRoots()
+      .then((r) => {
+        if (!cancelled) setRoots(r)
+      })
+      .catch(() => {
+        if (!cancelled) setRoots([])
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  return (
+    <div className="sidebar">
+      <div className="sidebar-header">フォルダ</div>
+      <div className="sidebar-tree">
+        {roots.map((root) => (
+          <TreeNode
+            key={root.path}
+            entry={root}
+            depth={0}
+            currentPath={currentPath}
+            onSelectFolder={onSelectFolder}
+          />
+        ))}
+      </div>
+    </div>
+  )
+}
 
 function App() {
   const [stlFiles, setStlFiles] = useState<StlFile[]>([])
@@ -1232,6 +1366,25 @@ function App() {
   const [wireframe, setWireframe] = useState(false)
   const [bgColor, setBgColor] = useState('#333333')
   const [currentSource, setCurrentSource] = useState<string | null>(null)
+  const [sidebarVisible, setSidebarVisible] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem(SIDEBAR_KEY) !== '0'
+    } catch {
+      return true
+    }
+  })
+
+  const toggleSidebar = () => {
+    setSidebarVisible((prev) => {
+      const next = !prev
+      try {
+        localStorage.setItem(SIDEBAR_KEY, next ? '1' : '0')
+      } catch {
+        // 保存できなくても表示切替は続行する
+      }
+      return next
+    })
+  }
 
   const processSourcePaths = async (sourcePaths: string[], sourceLabel: string | null) => {
     setLoading(true)
@@ -1285,6 +1438,17 @@ function App() {
       // 保存できなくても読み込みは続行する
     }
     await processSourcePath(sourcePath)
+  }
+
+  // ツリーでフォルダが選ばれたとき: ダイアログ選択時と同じくフォルダ記憶を更新してから読み込む
+  const handleTreeSelectFolder = async (folderPath: string) => {
+    if (loading) return
+    try {
+      localStorage.setItem(LAST_FOLDER_KEY, folderPath)
+    } catch {
+      // 保存できなくても読み込みは続行する
+    }
+    await processSourcePath(folderPath)
   }
 
   // 起動時: 前回開いたフォルダがあれば自動で読み込む(失敗時は通常起動のまま)
@@ -1369,6 +1533,13 @@ function App() {
     <div className="app-container" onDrop={handleDrop} onDragOver={handleDragOver}>
       <div className="toolbar">
         <span className="app-version">STL Catalog v{APP_VERSION}</span>
+        <button
+          className={sidebarVisible ? 'toggle-btn active' : 'toggle-btn'}
+          onClick={toggleSidebar}
+          title="フォルダツリーの表示/非表示"
+        >
+          フォルダツリー
+        </button>
         <button onClick={handleSelectFile} disabled={loading}>
           {loading ? '処理中...' : 'ファイルを選択(RAR/ZIP/3Dモデル)'}
         </button>
@@ -1461,7 +1632,11 @@ function App() {
         )}
       </div>
 
-      <div className="stl-groups">
+      <div className="app-body">
+        {sidebarVisible && (
+          <FolderTree currentPath={currentSource} onSelectFolder={handleTreeSelectFolder} />
+        )}
+        <div className="stl-groups">
         {groups.map((group, idx) => (
           <div key={group.folder ?? `all-${idx}`}>
             {group.folder && <div className="folder-header">{group.folder}</div>}
@@ -1482,6 +1657,7 @@ function App() {
             </div>
           </div>
         ))}
+        </div>
       </div>
 
       {enlargedFile && (

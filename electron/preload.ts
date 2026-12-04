@@ -38,4 +38,7 @@ contextBridge.exposeInMainWorld('stlViewerAPI', {
   setCachedThumbnail: (key: string, dataUrl: string): Promise<boolean> =>
     ipcRenderer.invoke('thumb-cache-set', key, dataUrl),
   clearThumbnailCache: (): Promise<boolean> => ipcRenderer.invoke('thumb-cache-clear'),
+  listRoots: (): Promise<{ name: string; path: string }[]> => ipcRenderer.invoke('list-roots'),
+  listSubdirs: (dirPath: string): Promise<{ name: string; path: string }[]> =>
+    ipcRenderer.invoke('list-subdirs', dirPath),
 })
