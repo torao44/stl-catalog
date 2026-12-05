@@ -34,7 +34,7 @@
         ]
       }
     ],
-    "artifactName": "${productName}-Windows-${version}-Setup.${ext}"
+    "artifactName": "STL-Catalog-Windows-${version}-Setup.${ext}"
   },
   "nsis": {
     "oneClick": false,
